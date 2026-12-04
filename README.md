@@ -268,7 +268,8 @@ Payments SDK, which would take money without creating an order.
 | File | What it does |
 | --- | --- |
 | `api/_catalog.js` | The only place pop-up prices live. Items, sides, meats, cents. |
-| `api/menu.js` | `GET /api/menu` — serves the catalog so the page renders from it, plus `ordering: true/false`. |
+| `api/menu.js` | `GET /api/menu` — serves the catalog so the page renders from it, plus `ordering: true/false` and what is off this week. |
+| `api/_availability.js` | Asks the Sheet's **This Week** tab what Shon has cancelled. Shared by menu and checkout. |
 | `api/checkout.js` | `POST /api/checkout` — prices the cart, asks Square for a payment link. |
 | `assets/js/order.js` | The cart. Fetches the menu, holds the lines, sends the browser to Square. |
 | `order-confirmed/` | Where Square sends people after they pay. |
@@ -334,6 +335,32 @@ stale ($5 sliders against the $20/$15 pop-up plates). Orders placed here
 carry their own names and prices, so the stale catalog does not affect
 them. Shon can tidy her catalog whenever she likes without touching this.
 
+### Cancelling an item for the week
+
+Shon keeps a **This Week** tab in the same Google Sheet the forms go to:
+one row per plate, meat and side, with a Yes/No beside it. Setting a row to
+`No` takes it off the site within about two minutes. Her instructions are in
+[`tools/SETUP.md`](tools/SETUP.md).
+
+The catalog itself still lives in `api/_catalog.js`. The Sheet is only the
+on/off switch, and the catalog is sent along on every call so the tab seeds
+rows for anything new — add an item to the code and it appears in the Sheet
+by itself, switched on. Nothing has to be kept in step by hand.
+
+Three things about this are deliberate:
+
+- **The block is enforced in `api/checkout.js`, not just in the UI.** Hiding
+  a card does nothing to a page somebody left open this morning. Posting a
+  cancelled item straight at the API gets a 409 naming what to remove.
+- **An item whose choices cannot be made comes off by itself.** Cancel every
+  meat and the bowl and both slider plates go with them, because there is no
+  bowl left to sell.
+- **An unreachable Sheet does not close the shop.** The last good answer is
+  held for a minute and reused; with nothing cached at all, everything is
+  available, which is exactly how the site behaved before any of this
+  existed. Failing the other way would turn a Google blip into a dead order
+  button, and that is the worse outage.
+
 ### Testing it
 
 ```
@@ -343,7 +370,19 @@ them. Shon can tidy her catalog whenever she likes without touching this.
 Needs Node and Google Chrome; no install step. It drives a headless
 browser through the real cart against the real API handlers with Square
 stubbed out, and checks both states — credentials set and credentials
-missing. 53 checks at the time of writing.
+missing. **179 checks at the time of writing**, across five suites:
+
+| Suite | What it covers |
+| --- | --- |
+| `appsscript.test.js` | The Apps Script, run against a fake Sheet. No Chrome needed. |
+| `cart.test.js` | Building an order and handing it to Square. |
+| `offline.test.js` | The page with no Square credentials set. |
+| `soldout.test.js` | Cancelling items for the week, UI and the server-side block. |
+| `forms.test.js` | The quote and contact forms. |
+
+`appsscript.test.js` earns its place: the script is the one piece nobody can
+step through once it is pasted into Google, where a mistake shows up as a
+switch that quietly does nothing.
 
 ---
 
@@ -363,7 +402,7 @@ way to diagnose a failure without reading someone's enquiry.
 
 | File | What it does |
 | --- | --- |
-| `tools/forms-apps-script.gs` | Paste into Apps Script. Writes the row, sends the email. |
+| `tools/forms-apps-script.gs` | Paste into Apps Script. Writes the row, sends the email, keeps the **This Week** tab. |
 | `api/contact.js` | Validates, drops spam, forwards to the script. |
 | `assets/js/site.js` | Submits the form and reports honestly what happened. |
 
@@ -431,12 +470,14 @@ They must **never** be served `immutable`. That tells a browser not even
 to ask again, and with stable filenames a fix can then never reach anyone
 who has already visited.
 
-Asset URLs in the HTML carry `?v=13`. If you change a stylesheet or script
+Asset URLs in the HTML carry `?v=18`. If you change a stylesheet or script
 and want it to land instantly for everyone — including anyone holding a
-stale copy — bump that number everywhere it appears:
+stale copy — bump that number everywhere it appears. `assets/js/menu.js`
+holds a copy of its own for the photos it loads, so include `.js` or the
+menu previews will keep asking for the old ones:
 
 ```
-grep -rl '?v=' */index.html | xargs sed -i '' 's/?v=13/?v=14/g'
+grep -rl '?v=17' --include='*.html' --include='*.js' . | xargs sed -i '' 's/?v=17/?v=18/g'
 ```
 
 The `og:image` and schema URLs deliberately have no version, so social

@@ -13,7 +13,20 @@ global.fetch = async function (url, opts) {
   if (String(url).includes('/__apps_script')) {
     /* Stands in for the Apps Script web app: records what arrived so the
        tests can inspect it, and can be told to fail on demand. */
-    lastForm = JSON.parse(opts.body);
+    const body = JSON.parse(opts.body);
+
+    /* The "This Week" tab. `soldOut` is what the tests set it to, and
+       availabilityMode lets them break Google on purpose. */
+    if (body.action === 'availability') {
+      lastCatalog = body.catalog;
+      if (availabilityMode === 'down') throw new Error('stubbed Apps Script outage');
+      if (availabilityMode === 'refuse') {
+        return { ok: true, status: 200, json: async () => ({ ok: false, message: 'nope' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, off: soldOut }) };
+    }
+
+    lastForm = body;
     if (formsMode === 'fail') {
       return { ok: true, status: 200, json: async () => ({ ok: false, message: 'Sheet unavailable' }) };
     }
@@ -35,6 +48,9 @@ global.fetch = async function (url, opts) {
 let lastSquarePayload = null;
 let lastForm = null;
 let formsMode = 'ok';            /* 'ok' | 'fail' | 'unconfigured' */
+let soldOut = [];                /* keys the "This Week" tab has set to No */
+let lastCatalog = null;          /* what the site sent for the tab to seed from */
+let availabilityMode = 'ok';     /* 'ok' | 'down' | 'refuse' */
 
 process.env.SQUARE_ACCESS_TOKEN = 'STUB_TOKEN';
 process.env.SQUARE_LOCATION_ID  = 'STUB_LOCATION';
@@ -46,9 +62,21 @@ process.env.FORMS_SECRET        = 'STUB_FORMS_SECRET';
    actually checks the limit. */
 process.env.FORMS_RATE_LIMIT    = '500';
 
-const menu     = require(path.join(ROOT, 'api/menu.js'));
-const checkout = require(path.join(ROOT, 'api/checkout.js'));
-let   contact  = require(path.join(ROOT, 'api/contact.js'));
+let menu     = require(path.join(ROOT, 'api/menu.js'));
+let checkout = require(path.join(ROOT, 'api/checkout.js'));
+let contact  = require(path.join(ROOT, 'api/contact.js'));
+
+/* _availability.js holds its answer for a minute, and menu.js and
+   checkout.js grabbed their copy of offThisWeek when they loaded. So a
+   test that changes what is sold out has to drop all three, or it would
+   be asserting against the previous test's menu. */
+function reloadOrdering() {
+  ['api/_availability.js', 'api/menu.js', 'api/checkout.js'].forEach(f => {
+    delete require.cache[require.resolve(path.join(ROOT, f))];
+  });
+  menu = require(path.join(ROOT, 'api/menu.js'));
+  checkout = require(path.join(ROOT, 'api/checkout.js'));
+}
 
 const TYPES = { '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8', '.png':'image/png', '.jpg':'image/jpeg',
@@ -103,6 +131,15 @@ http.createServer(async (req, res) => {
     return;
   }
   if (p === '/__square_payload') { shim(res).status(200).json(lastSquarePayload || {}); return; }
+  if (p === '/__soldout') {
+    const off = url.searchParams.get('keys');
+    soldOut = off ? off.split(',').filter(Boolean) : [];
+    availabilityMode = url.searchParams.get('mode') || 'ok';
+    reloadOrdering();
+    shim(res).status(200).json({ off: soldOut, mode: availabilityMode });
+    return;
+  }
+  if (p === '/__catalog_sent') { shim(res).status(200).json(lastCatalog || []); return; }
   if (p === '/fake-square') {
     /* Stands in for Square's hosted payment page so the flow can be walked
        end to end with no credentials and no real money. It shows exactly

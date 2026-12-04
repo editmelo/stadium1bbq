@@ -8,7 +8,12 @@
         so hitting reply goes to them and not into a void
      3. answers the website so it knows the submission actually landed
 
-   Setup is in the site README under "Where the forms go".
+   It also keeps the "This Week" tab: one row per thing the pop-up sells
+   with a Yes/No beside it. Set something to No and the website stops
+   offering it and refuses to take payment for it, within a couple of
+   minutes. Nothing else to do, and nothing to undo but Yes.
+
+   Setup is in tools/SETUP.md, next to this file.
    ========================================================================== */
 
 /* ---- Settings -------------------------------------------------------- */
@@ -59,6 +64,9 @@ function doPost(e) {
     }
     if (body.secret !== SECRET) return reply(false, 'Not authorised');
 
+    /* The website asking what is off the menu, not a customer submission. */
+    if (body.action === 'availability') return availability(body.catalog);
+
     var spec = FORMS[body.form];
     if (!spec) return reply(false, 'Unknown form');
 
@@ -87,6 +95,111 @@ function doGet() {
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true, service: 'stadium1bbq-forms' }))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ---- This Week -------------------------------------------------------- */
+
+var WEEK_TAB = 'This Week';
+var WEEK_COLS = ['Key', 'Group', 'Item', 'Available this week'];
+
+/* Spelt out so a typo cannot quietly put a cancelled item back on sale.
+   The column is a Yes/No dropdown, so these are only a safety net for a
+   row typed by hand before the validation was applied. */
+var MEANS_NO = ['no', 'n', 'off', 'out', 'sold out', 'sold-out', 'none',
+                'false', '0', 'unavailable', 'cancelled', 'canceled'];
+
+/* Answers the website with the keys that are switched off, and keeps the
+   tab in step with the catalog it was sent. Anything the site sells that
+   has no row yet gets one, set to Yes — so a new item on the website
+   appears here by itself and is on sale until somebody says otherwise. */
+function availability(catalog) {
+  if (!catalog || !catalog.length) return reply(false, 'No catalog sent');
+
+  var sheet = weekSheet();
+  var values = sheet.getDataRange().getValues();
+  var known = {};
+  for (var r = 1; r < values.length; r++) {
+    known[String(values[r][0]).trim()] = String(values[r][3]).trim().toLowerCase();
+  }
+
+  /* Add rows for anything new, in one write rather than one per row. */
+  var fresh = [];
+  for (var i = 0; i < catalog.length; i++) {
+    var entry = catalog[i];
+    if (!(entry.key in known)) {
+      fresh.push([entry.key, entry.group, entry.name, 'Yes']);
+      known[entry.key] = 'yes';
+    }
+  }
+  if (fresh.length) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, fresh.length, WEEK_COLS.length)
+         .setValues(fresh);
+    applyWeekFormatting(sheet);
+  }
+
+  var off = [];
+  for (var key in known) {
+    if (MEANS_NO.indexOf(known[key]) !== -1) off.push(key);
+  }
+
+  return ContentService
+    .createTextOutput(JSON.stringify({ ok: true, off: off }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function weekSheet() {
+  var book = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = book.getSheetByName(WEEK_TAB);
+  if (sheet) return sheet;
+
+  sheet = book.insertSheet(WEEK_TAB, 0);   /* first tab: it is the one she uses */
+  sheet.appendRow(WEEK_COLS);
+  applyWeekFormatting(sheet);
+  return sheet;
+}
+
+function applyWeekFormatting(sheet) {
+  var rows = Math.max(sheet.getLastRow() - 1, 1);
+
+  sheet.getRange(1, 1, 1, WEEK_COLS.length).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+
+  /* Column A is how the website matches a row. Renaming an item in
+     column C is harmless; editing column A silently detaches the switch
+     from the thing it switches, so it is greyed out and labelled. */
+  sheet.getRange(1, 1).setNote('Used by the website to match each row. Leave this column alone.');
+  sheet.getRange(2, 1, rows, 1).setFontColor('#9e9e9e');
+  sheet.setColumnWidth(1, 130);
+  sheet.setColumnWidth(3, 220);
+  sheet.setColumnWidth(4, 160);
+
+  /* A dropdown rather than free text, so "Yes" and "No" are the only
+     things that can end up in the column that decides what gets sold. */
+  sheet.getRange(2, 4, rows, 1).setDataValidation(
+    SpreadsheetApp.newDataValidation()
+      .requireValueInList(['Yes', 'No'], true)
+      .setAllowInvalid(false)
+      .setHelpText('Yes = on the menu. No = off the menu this week.')
+      .build()
+  );
+}
+
+/* Puts everything back on the menu. Run it from the Apps Script editor,
+   or from the Stadium 1 BBQ menu that appears in the Sheet's menu bar. */
+function allBackOn() {
+  var sheet = weekSheet();
+  var rows = sheet.getLastRow() - 1;
+  if (rows < 1) return;
+  var column = sheet.getRange(2, 4, rows, 1);
+  column.setValues(column.getValues().map(function () { return ['Yes']; }));
+}
+
+/* Adds that as a menu item, so it does not need the script editor. */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Stadium 1 BBQ')
+    .addItem('Put everything back on the menu', 'allBackOn')
+    .addToUi();
 }
 
 /* ---- Sheet ------------------------------------------------------------ */

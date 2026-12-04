@@ -40,14 +40,34 @@
 
   /* ---- markup ---------------------------------------------------------- */
 
+  /* Anything Shon has switched off for the week simply is not offered.
+     A greyed-out option someone can still click is a smaller lie than a
+     missing one, but it is still a lie — this cannot be ordered. */
   function optionsFor(kind) {
     var list = kind === 'side' ? menu.sides : menu.meats;
-    return list.map(function (o) {
+    return list.filter(available).map(function (o) {
       return '<option value="' + esc(o.id) + '">' + esc(o.name) + '</option>';
     }).join('');
   }
 
+  function available(x) {
+    return x.available !== false;
+  }
+
+  /* Named so a regular can see their usual is off this week rather than
+     wondering whether they have misremembered the menu. */
+  function soldOutNote() {
+    var gone = [].concat(menu.items, menu.meats, menu.sides)
+      .filter(function (x) { return !available(x); })
+      .map(function (x) { return x.name; });
+    if (!gone.length) return '';
+    return '<p class="order-soldout">Off the menu this week: ' +
+      esc(gone.join(', ')) + '.</p>';
+  }
+
   function cardFor(item) {
+    if (!available(item)) return soldOutCard(item);
+
     /* One select per pick, so two of the same side is just two selects
        set the same way — which is a real order people place. */
     var fields = item.choices.map(function (ch) {
@@ -74,6 +94,19 @@
     '</article>';
   }
 
+  /* Kept on the page rather than removed. Someone who came for wings
+     should find out that wings are off, not quietly fail to find them
+     and assume the menu changed for good. */
+  function soldOutCard(item) {
+    return '<article class="order-card is-soldout" data-item="' + esc(item.id) + '" data-soldout>' +
+      '<div class="order-card__head">' +
+        '<h3>' + esc(item.name) + '</h3>' +
+        '<span class="order-card__price">' + money(item.price) + '</span>' +
+      '</div>' +
+      '<p class="order-card__blurb">Off the menu this week. Back soon.</p>' +
+    '</article>';
+  }
+
   /* The Order Online buttons point at Square in the markup, so they work on
      a page with no JavaScript and on a site with no Square credentials set.
      Once ordering is actually live they belong to the cart below instead —
@@ -89,9 +122,21 @@
 
   function render() {
     claimOrderButtons();
+
+    /* Everything off means there is no pop-up this week. An empty grid
+       beside a cart would read as a broken page. */
+    if (!menu.items.some(available)) {
+      root.innerHTML = '<div class="notice">' +
+        '<strong>Nothing is on the pop-up menu this week.</strong> ' +
+        'Catering is still open &mdash; ' +
+        '<a href="/catering#quote">ask for a quote</a> ' +
+        'or call <a href="tel:+13173321327">(317) 332-1327</a>.</div>';
+      return;
+    }
+
     root.innerHTML =
       '<div class="builder">' +
-        '<div class="panel"><div class="order-grid">' +
+        '<div class="panel">' + soldOutNote() + '<div class="order-grid">' +
           menu.items.map(cardFor).join('') +
         '</div></div>' +
         '<div class="ticket order-cart is-empty">' +
@@ -223,7 +268,7 @@
         cart: cart.map(function (l) { return { id: l.id, qty: l.qty, choices: l.choices }; })
       })
     }).then(function (r) {
-      return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+      return r.json().then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
     }).then(function (res) {
       if (res.ok && res.data && res.data.url) {
         say('Taking you to payment…');
@@ -232,7 +277,14 @@
       }
       busy = false;
       paint();
-      say((res.data && res.data.error) || 'That did not go through. Please try again.', true);
+      var message = (res.data && res.data.error) ||
+        'That did not go through. Please try again.';
+      say(message, true);
+
+      /* Something went off the menu while this page was open. The message
+         already names it; this brings the page itself up to date so the
+         same order cannot simply be sent again. */
+      if (res.status === 409) refresh(message);
     }).catch(function () {
       busy = false;
       paint();
@@ -241,6 +293,37 @@
   }
 
   /* ---- start ------------------------------------------------------------ */
+
+  /* Can this line still be made? Both the plate and everything chosen on
+     it have to be on the menu. */
+  function orderable(line) {
+    var item = itemOf(line.id);
+    if (!item || !available(item)) return false;
+    return item.choices.every(function (ch) {
+      var list = ch.kind === 'side' ? menu.sides : menu.meats;
+      return (line.choices[ch.key] || []).every(function (id) {
+        var option = list.filter(function (o) { return o.id === id; })[0];
+        return option && available(option);
+      });
+    });
+  }
+
+  /* Re-reads the menu and drops anything in the cart that is no longer on
+     it. The query string is there to get past the CDN's copy, which is
+     what the page was handed in the first place. */
+  function refresh(message) {
+    fetch('/api/menu?t=' + Date.now())
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.items || !data.items.length || !data.ordering) return;
+        menu = data;
+        cart = cart.filter(orderable);
+        render();
+        /* render() repaints the status line away, so it goes back up. */
+        if (message) say(message, true);
+      })
+      .catch(function () { /* page stays as it is; the message still stands */ });
+  }
 
   function fallback() {
     /* The printed table and the Square link are still on the page, so this

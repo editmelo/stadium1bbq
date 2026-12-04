@@ -19,6 +19,7 @@
 'use strict';
 
 const { priceOrder } = require('./_catalog');
+const { offThisWeek, cartBlockedBy } = require('./_availability');
 
 const SQUARE_VERSION = '2026-09-16';
 const HOSTS = {
@@ -53,15 +54,31 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  let lineItems, total;
+  let cart, lineItems, total;
   try {
     const body = readBody(req);
-    const priced = priceOrder(body.cart);
+    cart = body.cart;
+    const priced = priceOrder(cart);
     lineItems = priced.lineItems;
     total = priced.total;
   } catch (err) {
     /* Anything priceOrder rejects is the cart's fault, not Square's. */
     return res.status(400).json({ error: err.message || 'That order could not be read.' });
+  }
+
+  /* The last gate before money moves. /api/menu already keeps cancelled
+     items out of the cart, but that only governs a page loaded since the
+     change: someone who opened the menu this morning still has the full
+     list on screen. Taking payment for food Shon is not making costs her
+     a refund and the customer a wasted trip, so it is checked again here
+     where it cannot be skipped. */
+  const blocked = cartBlockedBy(cart, await offThisWeek());
+  if (blocked.length) {
+    return res.status(409).json({
+      error: (blocked.length === 1 ? blocked[0] + ' is' : blocked.join(', ') + ' are') +
+             ' off the menu this week. Please take that off your order and try again.',
+      unavailable: blocked
+    });
   }
 
   const origin = process.env.SITE_ORIGIN ||

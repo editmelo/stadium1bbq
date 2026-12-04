@@ -848,6 +848,31 @@ input[type="range"]::-moz-range-thumb {
    line their buttons up with each other. */
 .order-card__add { margin-top: auto; width: 100%; justify-content: center; }
 
+/* Off the menu this week. Still legible rather than greyed to the point
+   of looking broken: the point is that someone can read what is off, so
+   they know the menu has not changed for good. */
+.order-card.is-soldout {
+  border-style: dashed;
+  border-color: rgba(247,239,226,.14);
+  background: transparent;
+  /* Hugs its two lines instead of stretching to match a card full of
+     dropdowns, which would leave a tall empty box in the grid. */
+  align-self: start;
+}
+.order-card.is-soldout .order-card__head h3,
+.order-card.is-soldout .order-card__price { color: var(--smoke); }
+.order-card.is-soldout .order-card__price { text-decoration: line-through; }
+.order-card.is-soldout .order-card__blurb { margin-bottom: 0; }
+
+.order-soldout {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.85rem;
+  border-left: 3px solid var(--gold);
+  background: rgba(255,192,46,.07);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  font-size: 0.85rem; line-height: 1.5; color: var(--cream);
+}
+
 /* The cart lines sit inside .pan, but carry text rather than drawn pans,
    so the choices read left and Remove sits hard right. */
 .order-cart .pan__qty {

@@ -30,7 +30,11 @@ node "$TMP/server-nocreds.js" "$SITE" 8788 > "$TMP/s2.log" 2>&1 & SRV2=$!
 sleep 3
 
 fail=0
+# Needs neither Chrome nor the servers — it runs the Apps Script source
+# against a fake Sheet, so it goes first and fails fast.
+node "$HERE/appsscript.test.js" || fail=1
 node "$HERE/cart.test.js"    || fail=1
 node "$HERE/offline.test.js" || fail=1
+node "$HERE/soldout.test.js" || fail=1
 node "$HERE/forms.test.js"   || fail=1
 exit $fail
