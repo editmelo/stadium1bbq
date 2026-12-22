@@ -276,10 +276,35 @@ refuses anything still pointed at the old one. The date list lives in
 `api/_markets.js` and must match the table on `/find-us` — a test fails if
 they drift.
 
-**Friday lunch delivery is not on the site at all.** It isn't advertised, so
-nothing enforces that cut-off; it's recorded here so it isn't lost. If it
-becomes a customer-facing service, it needs its own menu, delivery area,
-minimum order and fee before any of this can take orders for it.
+**Friday delivery is built but switched off.** It needs two values nobody
+has given yet. Set both in Vercel and it appears on the order page by
+itself; leave either unset and customers never see it.
+
+| Key | Value | Type |
+| --- | --- | --- |
+| `DELIVERY_AREA` | how far Shon will drive, in plain words — e.g. `Marion and Hendricks counties` | Config |
+| `DELIVERY_FEE_CENTS` | what delivery costs, **in whole cents**: `1500` is $15.00, `0` is free | Config |
+
+> **`1500`, not `15.00`.** A decimal point is refused outright and the
+> service stays off, rather than being read as fifteen cents and giving
+> deliveries away. Check the function logs if it will not switch on.
+
+Optionally, `DELIVERY_SKIP_DATES` takes comma-separated `YYYY-MM-DD` dates
+for Fridays Shon is not running — a week away, a closure. New Year's Day,
+Independence Day, Christmas Eve, Christmas Day and New Year's Eve are
+already skipped in code and do not need listing.
+
+What Shon has confirmed (22 Dec 2026), and what the site enforces:
+
+- **Companies only.** Said on the page; not something code can check.
+- **Minimum five orders**, counted in plates. The pay button stays disabled
+  below five and the server refuses it too.
+- Orders close **Thursday 12:00 PM ET** for the Friday, same rule as the
+  markets, and it rolls to the next Friday after that.
+- Same pop-up plates and prices as the market. Delivery is charged as its
+  own line so the customer sees it.
+- Square asks for a delivery address on checkout, which it does not do for
+  pickup orders. The address arrives with the order in Square.
 
 ---
 

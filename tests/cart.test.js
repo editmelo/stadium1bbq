@@ -232,6 +232,74 @@ async function target() {
      Manager. Printed apart so neither is mistaken for the other. */
   li.forEach(l => console.log('  ..   ' + l.quantity + '× ' + l.name + '   [note: ' + l.note + ']'));
 
+  console.log('\n--- Friday office delivery, on the page ---');
+  await goto('http://localhost:8787/find-us#order');
+
+  check('both ways to get the food are offered',
+    await evalJs(`return [...document.querySelectorAll('[data-mode]')].map(b=>b.textContent)`),
+    ['Pick up at the market', 'Friday office delivery']);
+  check('pickup is the one selected to start with',
+    await evalJs(`return document.querySelector('[data-mode="pickup"]').getAttribute('aria-pressed')`),
+    'true');
+  check('and the small print says pickup',
+    await evalJs(`return /Pickup only/.test(document.querySelector('.ticket__legal').textContent)`),
+    true);
+
+  await evalJs(`document.querySelector('[data-mode="delivery"]').click();`);
+  check('switching marks delivery as the live one',
+    await evalJs(`return [...document.querySelectorAll('[data-mode]')].map(b=>b.getAttribute('aria-pressed'))`),
+    ['false', 'true']);
+  /* "Pickup only" under a delivery order is the kind of small wrong
+     thing that makes someone doubt the whole page. */
+  check('the small print follows it',
+    await evalJs(`return /Delivered to your workplace/.test(document.querySelector('.ticket__legal').textContent)`),
+    true);
+  check('the terms are stated, all three of them',
+    await evalJs(`const t=document.querySelector('.order-cutoff').textContent;
+      return [/Companies only/.test(t), /5 orders minimum/.test(t),
+              /Thursday, January 7 at 12:00 PM ET/.test(t)];`),
+    [true, true, true]);
+
+  /* The note is drawn by render() but adding a plate only repaints, so
+     anything counting the cart goes stale there. It must not try. */
+  check('the note carries no count that could go stale',
+    await evalJs(`return /\d+ more/.test(document.querySelector('.order-cutoff').textContent)`),
+    false);
+
+  await evalJs(`const c=document.querySelector('[data-item="bowl"]');
+    const s=c.querySelectorAll('select'); s[0].value='brisket'; s[1].value='mac';
+    for (let i=0;i<3;i++) c.querySelector('[data-add]').click();`);
+  check('three plates cannot be delivered yet',
+    await evalJs(`const p=document.querySelector('[data-pay]');
+      return {text:p.textContent, disabled:p.disabled};`),
+    { text: '2 more to deliver', disabled: true });
+  check('and that countdown does repaint',
+    await evalJs(`document.querySelector('[data-item="bowl"] [data-add]').click();
+      return document.querySelector('[data-pay]').textContent;`),
+    '1 more to deliver');
+
+  await evalJs(`document.querySelector('[data-item="bowl"] [data-add]').click();`);
+  check('five unlocks it',
+    await evalJs(`const p=document.querySelector('[data-pay]');
+      return {text:p.textContent, disabled:p.disabled};`),
+    { text: 'Go to payment', disabled: false });
+  check('the delivery fee is listed, not sprung at Square',
+    await evalJs(`const f=document.querySelector('.pan--fee');
+      return f ? [f.querySelector('.pan__name').textContent,
+                  f.querySelector('.pan__price').textContent] : 'MISSING';`),
+    ['Delivery', '$15.00']);
+  check('and it is in the total: 5 bowls at $15, plus $15',
+    await evalJs('return document.querySelector("[data-total]").textContent'), '$90.00');
+
+  /* Switching back must not leave a delivery fee on a pickup order. */
+  await evalJs(`document.querySelector('[data-mode="pickup"]').click();`);
+  check('going back to pickup keeps the food',
+    await evalJs('return document.querySelector("[data-total]").textContent'), '$75.00');
+  check('drops the fee line',
+    await evalJs(`return !!document.querySelector('.pan--fee')`), false);
+  check('and re-enables paying for fewer than five',
+    await evalJs(`return document.querySelector('[data-pay]').disabled`), false);
+
   console.log('\n--- /order-confirmed ---');
   await goto('http://localhost:8787/order-confirmed');
   check('page has a heading', await evalJs('return !!document.querySelector("h2")'), true);

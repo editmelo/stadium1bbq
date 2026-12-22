@@ -14,7 +14,7 @@
   'use strict';
 
   var MIN_WIDTH = 1080;   // below this the column would be too narrow to help
-  var VERSION = '?v=20';
+  var VERSION = '?v=21';
 
   function init() {
     var panel = document.querySelector('[data-menu-preview]');

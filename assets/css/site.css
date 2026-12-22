@@ -864,6 +864,38 @@ input[type="range"]::-moz-range-thumb {
 .order-card.is-soldout .order-card__price { text-decoration: line-through; }
 .order-card.is-soldout .order-card__blurb { margin-bottom: 0; }
 
+/* Pickup or delivery. Two buttons rather than a dropdown: there are
+   exactly two, and both should be readable without opening anything. */
+.order-mode {
+  display: flex; gap: 0; margin: 0 0 1rem;
+  border: 1px solid rgba(247,239,226,.14);
+  border-radius: var(--r-sm); overflow: hidden;
+}
+.order-mode__tab {
+  flex: 1 1 0; min-width: 0;
+  padding: 0.7rem 0.75rem;
+  background: none; border: 0; cursor: pointer;
+  font-family: var(--ticket); font-size: 0.68rem;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--smoke);
+  transition: color .18s var(--ease), background-color .18s var(--ease);
+}
+.order-mode__tab + .order-mode__tab {
+  border-left: 1px solid rgba(247,239,226,.14);
+}
+.order-mode__tab:hover { color: var(--cream); background: rgba(247,239,226,.04); }
+.order-mode__tab[aria-pressed="true"] {
+  color: var(--coal); background: var(--ramp-btn); font-weight: 700;
+}
+
+/* The delivery fee, listed in the ticket so it is not a surprise at
+   Square. Set apart from the food by a rule, not by colour. */
+.order-cart .pan--fee {
+  border-top: 1px dashed rgba(247,239,226,.16);
+  padding-top: 0.85rem;
+}
+.order-cart .pan--fee .pan__name { color: var(--smoke); }
+
 /* Which market, and when buying for it stops. Sits above the sold-out
    note because the date governs the whole order, not one item. */
 .order-cutoff {

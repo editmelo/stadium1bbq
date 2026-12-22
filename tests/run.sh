@@ -35,6 +35,7 @@ fail=0
 node "$HERE/appsscript.test.js" || fail=1
 node "$HERE/markets.test.js"    || fail=1
 node "$HERE/webhook.test.js"    || fail=1
+node "$HERE/delivery.test.js"   || fail=1
 node "$HERE/cart.test.js"    || fail=1
 node "$HERE/offline.test.js" || fail=1
 node "$HERE/soldout.test.js" || fail=1

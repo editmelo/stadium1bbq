@@ -272,6 +272,7 @@ Payments SDK, which would take money without creating an order.
 | `api/_availability.js` | Asks the Sheet's **This Week** tab what Shon has cancelled. Shared by menu and checkout. |
 | `api/checkout.js` | `POST /api/checkout` — prices the cart, asks Square for a payment link. |
 | `api/_markets.js` | The market dates and the noon-the-day-before cut-off. Shared by menu and checkout. |
+| `api/_delivery.js` | Friday office delivery: Shon's terms, and the switch that keeps it off until they are set. |
 | `api/order-webhook.js` | `POST /api/order-webhook` — Square's call when a payment clears. Writes the Sheet row and the email. |
 | `assets/js/order.js` | The cart. Fetches the menu, holds the lines, sends the browser to Square. |
 | `order-confirmed/` | Where Square sends people after they pay. |
@@ -381,6 +382,31 @@ day before it**. `api/_markets.js` holds the dates and works the rest out.
 - The date list and the table on `/find-us` are two copies of one thing, so
   `markets.test.js` **compares them and fails if they drift**. Edit both.
 
+### Friday office delivery
+
+The same plates, delivered to a company on a Friday instead of collected at
+a tent. Shon's terms: **companies only, five orders minimum, closing noon
+Eastern on the Thursday**.
+
+It is **off until two values are set in Vercel** — `DELIVERY_AREA` and
+`DELIVERY_FEE_CENTS` — because taking money for a drive Shon has not agreed
+to make is worse than not offering it yet. With either missing, `/api/menu`
+does not mention delivery and the page shows no choice at all.
+
+- **The fee is whole cents, digits only.** `15.00` is refused rather than
+  read as fifteen cents. A decimal point there is always a typo, and the
+  cost of guessing is a delivery given away.
+- **Zero and unset are different answers.** `0` means free and switches the
+  service on; unset means nobody has said.
+- **Holidays are skipped.** Christmas Day was the next Friday when this was
+  written, so without it the first thing the service would have offered was
+  a Christmas delivery. `DELIVERY_SKIP_DATES` covers anything else.
+- **The area is words, not a radius.** Geofencing a BBQ run is more
+  machinery than it is worth; it is stated plainly and Shon can refund the
+  rare one out of range.
+- **The minimum is enforced on the server too**, not just by a disabled
+  button.
+
 ### Orders in the Sheet
 
 Square's "payment received" email goes to the account's primary address and
@@ -411,19 +437,20 @@ Switching it on needs one owner-only value from Shon; steps are in
 Needs Node and Google Chrome; no install step. It drives a headless
 browser through the real cart against the real API handlers with Square
 stubbed out, and checks both states — credentials set and credentials
-missing. **291 checks at the time of writing**, across seven suites:
+missing. **358 checks at the time of writing**, across eight suites:
 
 | Suite | What it covers | Needs Chrome |
 | --- | --- | --- |
 | `appsscript.test.js` | The Apps Script, run against a fake Sheet. | no |
 | `markets.test.js` | The cut-off, the DST edges, and the date list against `/find-us`. | no |
 | `webhook.test.js` | The Square webhook: signatures, filtering, retries. | no |
+| `delivery.test.js` | Friday delivery: the off switch, the fee, holidays, the minimum. | no |
 | `cart.test.js` | Building an order and handing it to Square. | yes |
 | `offline.test.js` | The page with no Square credentials set. | yes |
 | `soldout.test.js` | Cancelling items for the week, UI and the server-side block. | yes |
 | `forms.test.js` | The quote and contact forms. | yes |
 
-The three that need neither Chrome nor the stand-in servers run first, so a
+The four that need neither Chrome nor the stand-in servers run first, so a
 broken build fails in a second rather than a minute.
 
 `appsscript.test.js` earns its place: the script is the one piece nobody can

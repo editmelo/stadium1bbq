@@ -8,6 +8,7 @@
 const { SIDES, MEATS, ITEMS, MAX_QTY } = require('./_catalog');
 const { offThisWeek, itemUnavailable } = require('./_availability');
 const { orderingWindow } = require('./_markets');
+const { deliveryWindow } = require('./_delivery');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -34,11 +35,16 @@ module.exports = async function handler(req, res) {
      without a date on it. */
   const window = orderingWindow(Date.now());
 
+  /* Friday office delivery, when Shon's terms have been filled in. Off
+     until then, and the page simply does not offer the choice. */
+  const delivery = deliveryWindow(Date.now());
+
   res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
   return res.status(200).json({
     ordering,
     market: window.open ? window.market : null,
     marketClosed: !window.open,
+    delivery: delivery.available ? delivery : null,
     sides: SIDES.map(mark('side')),
     meats: MEATS.map(mark('meat')),
     items: ITEMS.map(item => Object.assign({}, item, {

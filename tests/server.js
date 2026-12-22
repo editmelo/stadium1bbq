@@ -62,6 +62,12 @@ process.env.FORMS_SECRET        = 'STUB_FORMS_SECRET';
    actually checks the limit. */
 process.env.FORMS_RATE_LIMIT    = '500';
 
+/* Friday delivery, switched on so the UI for it can be driven. Real
+   deployments leave these unset until Shon's terms are settled, and the
+   service stays hidden; `offline.test.js` covers that state. */
+process.env.DELIVERY_AREA       = 'Marion and Hendricks counties';
+process.env.DELIVERY_FEE_CENTS  = '1500';
+
 let menu     = require(path.join(ROOT, 'api/menu.js'));
 let checkout = require(path.join(ROOT, 'api/checkout.js'));
 let contact  = require(path.join(ROOT, 'api/contact.js'));

@@ -21,6 +21,7 @@
 const { priceOrder } = require('./_catalog');
 const { offThisWeek, cartBlockedBy } = require('./_availability');
 const { orderingWindow } = require('./_markets');
+const { deliveryWindow, deliveryBlockedBy } = require('./_delivery');
 
 const SQUARE_VERSION = '2026-09-16';
 const HOSTS = {
@@ -55,11 +56,14 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  let cart, lineItems, total, claimedMarket;
+  let cart, lineItems, total, claimedMarket, mode;
   try {
     const body = readBody(req);
     cart = body.cart;
     claimedMarket = body.market ? String(body.market) : '';
+    /* Anything that is not explicitly delivery is pickup, so an old page
+       that knows nothing about delivery keeps working unchanged. */
+    mode = body.mode === 'delivery' ? 'delivery' : 'pickup';
     const priced = priceOrder(cart);
     lineItems = priced.lineItems;
     total = priced.total;
@@ -95,15 +99,23 @@ module.exports = async function handler(req, res) {
      eleven and paid at one would otherwise buy food for a market that
      closed in between — the same stale-page problem as a sold-out item,
      and the same answer: decide it here, where it cannot be skipped. */
+  /* Delivery is its own service with its own terms: companies, five
+     orders minimum, closing noon on the Thursday. None of the market
+     logic below applies to it. */
+  if (mode === 'delivery') {
+    const blocked = deliveryBlockedBy(cart, Date.now());
+    if (blocked) return res.status(409).json({ error: blocked, mode: 'delivery' });
+  }
+
   const window = orderingWindow(Date.now());
-  if (!window.open) {
+  if (mode === 'pickup' && !window.open) {
     return res.status(409).json({
       error: 'Online ordering is closed — the published market dates have run out. ' +
              'Call (317) 332-1327 and Shon will sort you out.',
       marketClosed: true
     });
   }
-  if (claimedMarket && claimedMarket !== window.market.date) {
+  if (mode === 'pickup' && claimedMarket && claimedMarket !== window.market.date) {
     return res.status(409).json({
       error: 'Ordering for that market has closed. Your order would now be for ' +
              window.market.label + ' — have a look and try again.',
@@ -114,20 +126,39 @@ module.exports = async function handler(req, res) {
   const origin = process.env.SITE_ORIGIN ||
     (req.headers && req.headers.origin) || 'https://www.stadium1bbq.com';
 
+  /* Delivery costs what it costs, and it is charged as its own line so
+     the customer sees it rather than finding it folded into the food. */
+  const delivery = mode === 'delivery' ? deliveryWindow(Date.now()) : null;
+  const items = lineItems.slice();
+  if (delivery && delivery.feeCents > 0) {
+    items.push({
+      name: 'Delivery',
+      quantity: '1',
+      base_price_money: { amount: delivery.feeCents, currency: 'USD' }
+    });
+    total += delivery.feeCents;
+  }
+
+  const note = mode === 'delivery'
+    ? 'DELIVERY: ' + delivery.delivery.longLabel + ' — ' + delivery.area
+    : 'Pickup: ' + window.market.longLabel;
+
   const payload = {
     idempotency_key: (globalThis.crypto && crypto.randomUUID)
       ? crypto.randomUUID()
       : String(Date.now()) + Math.random().toString(36).slice(2),
     /* The note rides along to Shon's kitchen ticket and comes back to us
-       on the webhook, so the Sheet row knows which market it is for. */
+       on the webhook, so the Sheet row knows where the food is going. */
     order: {
       location_id: locationId,
-      line_items: lineItems,
-      note: 'Pickup: ' + window.market.longLabel
+      line_items: items,
+      note: note
     },
     checkout_options: {
       redirect_url: origin.replace(/\/+$/, '') + '/order-confirmed',
-      ask_for_shipping_address: false,   /* pickup, so no address */
+      /* The one real difference at Square's end: a delivery needs
+         somewhere to be delivered to. */
+      ask_for_shipping_address: mode === 'delivery',
       allow_tipping: true
     }
   };
@@ -159,7 +190,9 @@ module.exports = async function handler(req, res) {
   return res.status(200).json({
     url: data.payment_link.url,
     orderId: data.payment_link.order_id,
-    market: window.market.date,
+    mode,
+    market: mode === 'pickup' ? window.market.date : '',
+    delivery: delivery ? delivery.delivery.date : '',
     total
   });
 };
