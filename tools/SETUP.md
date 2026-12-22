@@ -32,6 +32,10 @@ Three ways out, best first:
    address, with nothing to configure and nothing that breaks if Edit Me Lo
    stops being involved. This is the right answer and the only one that
    survives a handover.
+
+   **Share → transfer ownership does not work here.** Both domains are on
+   Google Workspace but they are different organisations, and Google only
+   moves ownership within one. The way across is a copy, below.
 2. **Verify the business address as an alias** on whichever account runs
    the script: Gmail → Settings → Accounts and Import → **Send mail as** →
    add `stadium1bbq@stadium1bbq.com` → confirm from the mail Google sends
@@ -49,6 +53,38 @@ execution log. Nothing silently fails.
 > the *customer's* address so Shon can hit reply and reach the person who
 > wrote in. If you test the form with your own email, the reply-to is your
 > own email — that is the feature working, not a bug.
+
+---
+
+## Moving the Sheet into Shon's account
+
+Google will not transfer ownership between two Workspace organisations, so
+the Sheet gets copied into her account instead. Shon has to do steps 2–5
+herself, or with you on a screen share while she is signed in.
+
+1. **You:** share the Sheet with `stadium1bbq@stadium1bbq.com` as **Editor**.
+2. **Shon:** open it and do **File → Make a copy**, into her own Drive.
+   Keep the name. The script, the tabs and the data all come with it.
+3. **Shon:** **Extensions → Apps Script** on the copy, to check the code
+   came across.
+4. **Shon:** **Deploy → New deployment → Web app**. Execute as **Me**,
+   access **Anyone**. Deploy, and approve the permissions it asks for.
+5. **Shon:** copy the `/exec` URL and send it to you.
+6. **You:** put that URL in Vercel as `FORMS_ENDPOINT`, replacing the old
+   one, and redeploy. `FORMS_SECRET` does not change — it copied across
+   inside the script.
+7. **Shon:** run **Stadium 1 BBQ → Set up the Orders tab and Done boxes**
+   once on the copy.
+8. **You:** check a form submission arrives, then **archive the old
+   deployment** on your account so nothing can still write to the old
+   Sheet. Two live endpoints is how rows end up split across two files.
+
+Once that is done `SEND_AS` matches the account's own address and the mail
+simply comes from her — no alias, nothing to verify.
+
+> **Worth knowing:** a copy does not bring the revision history, and your
+> name stays on the old file. If that matters, delete the original once the
+> new one is proven.
 
 ---
 

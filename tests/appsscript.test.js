@@ -173,6 +173,11 @@ function makeWorld(options) {
     },
     MailApp: { sendEmail: (to, subject, body, opts) =>
       outbox.push({ via: 'MailApp', to, subject, body, opts }) },
+    Session: {
+      getEffectiveUser: () => ({
+        getEmail: () => (options && options.account) || 'lauren@editmelo.com'
+      })
+    },
     GmailApp: {
       /* Overridden per-world below; empty means no verified alias. */
       getAliases: () => aliases,
@@ -592,6 +597,17 @@ console.log('\n--- who the notification comes from ---');
     name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
   check('if Gmail refuses, the lead still gets through',
     [refused.outbox.length, refused.outbox[0].via], [1, 'MailApp']);
+
+  /* After the Sheet moves into Shon's account, SEND_AS is that account's
+     own address. It is not an alias of itself, so hunting for one would
+     log a warning about a problem that has just been solved. */
+  const moved = makeWorld({ aliases: [], account: 'stadium1bbq@stadium1bbq.com' });
+  moved.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('owned by the business, it just sends as itself',
+    moved.outbox[0].via, 'MailApp');
+  check('claiming no from it does not need',
+    moved.outbox[0].opts.from, undefined);
 
   const off = makeWorld({ aliases: ['stadium1bbq@stadium1bbq.com'], sendAs: '' });
   off.post({ secret: 'TEST_SECRET', form: 'contact', fields: {

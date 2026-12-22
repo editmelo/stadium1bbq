@@ -420,6 +420,21 @@ function sendingAlias() {
   if (aliasCache !== null) return aliasCache;
   aliasCache = '';
   if (!SEND_AS) return aliasCache;
+
+  /* Once this Sheet lives in Shon's own account, SEND_AS is simply that
+     account's address. It is not an *alias* of itself, so looking for
+     one would fail and log a warning about a problem that no longer
+     exists. MailApp already sends from the account's own address, which
+     is the right answer, so stop here quietly. */
+  try {
+    var self = Session.getEffectiveUser().getEmail();
+    if (self && String(self).toLowerCase() === String(SEND_AS).toLowerCase()) {
+      return aliasCache;
+    }
+  } catch (err) {
+    /* Not fatal: fall through and try the alias lookup instead. */
+  }
+
   try {
     var aliases = GmailApp.getAliases();
     for (var i = 0; i < aliases.length; i++) {

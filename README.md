@@ -437,7 +437,7 @@ Switching it on needs one owner-only value from Shon; steps are in
 Needs Node and Google Chrome; no install step. It drives a headless
 browser through the real cart against the real API handlers with Square
 stubbed out, and checks both states — credentials set and credentials
-missing. **387 checks at the time of writing**, across eight suites:
+missing. **389 checks at the time of writing**, across eight suites:
 
 | Suite | What it covers | Needs Chrome |
 | --- | --- | --- |
