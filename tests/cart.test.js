@@ -143,8 +143,35 @@ async function target() {
     await evalJs('return [...document.querySelectorAll("[data-lines] .pan__qty")][2].textContent'),
     'Brisket · Mac & Cheese');
 
+  /* The remove control has to be findable. It shipped once as 9px grey
+     "Remove" text with no border and nobody — including Shon — ever saw
+     it, so these check it reads and behaves as a button. */
+  check('each line carries an X',
+    await evalJs(`return [...document.querySelectorAll('[data-remove]')].map(b=>b.textContent.trim())`),
+    ['\u00d7', '\u00d7', '\u00d7']);
+  check('the X says what it does, for a screen reader',
+    await evalJs(`return document.querySelector('[data-remove]').getAttribute('aria-label')`),
+    'Remove Rib Tips Plate from your order');
+  check('and on hover, for a mouse',
+    await evalJs(`return document.querySelector('[data-remove]').getAttribute('title')`),
+    'Remove from order');
+  check('the X glyph itself is hidden from screen readers',
+    await evalJs(`return document.querySelector('[data-remove] span').getAttribute('aria-hidden')`),
+    'true');
+  check('it is big enough to hit on a phone',
+    await evalJs(`const r=document.querySelector('[data-remove]').getBoundingClientRect();
+      return [Math.round(r.width) >= 30, Math.round(r.height) >= 30];`),
+    [true, true]);
+  check('it is actually drawn, not transparent',
+    await evalJs(`const s=getComputedStyle(document.querySelector('[data-remove]'));
+      return [s.visibility, s.borderTopWidth !== '0px', s.borderTopStyle];`),
+    ['visible', true, 'solid']);
+
   /* Remove the middle line */
   await evalJs(`[...document.querySelectorAll('[data-remove]')][1].click();`);
+  check('removing says so out loud',
+    await evalJs('return document.querySelector("[data-status]").textContent'),
+    'Took Rib Tips Plate off your order.');
   check('removing a line drops it',
     await evalJs('return document.querySelectorAll("[data-lines] .pan").length'), 2);
   check('total back to $55.00',

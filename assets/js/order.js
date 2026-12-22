@@ -192,12 +192,20 @@
         var ch = item.choices.filter(function (c) { return c.key === key; })[0];
         bits.push(line.choices[key].map(function (id) { return nameOf(ch.kind, id); }).join(', '));
       });
+      /* The X sits on the name row so it reads as belonging to the whole
+         line, and the choices row is only drawn when there are choices —
+         an empty one left a stray gap under plates that have none. */
       return '<li class="pan">' +
         '<span class="pan__name">' + (line.qty > 1 ? line.qty + '&times; ' : '') + esc(item.name) + '</span>' +
         '<span class="pan__price">' + money(item.price * line.qty) + '</span>' +
-        '<span class="pan__vis"><span class="pan__qty">' + esc(bits.join(' · ')) + '</span>' +
-          '<button type="button" class="order-remove" data-remove="' + i + '" ' +
-            'aria-label="Remove ' + esc(item.name) + '">Remove</button></span>' +
+        '<button type="button" class="order-remove" data-remove="' + i + '" ' +
+          'title="Remove from order" ' +
+          'aria-label="Remove ' + esc(item.name) + ' from your order">' +
+          '<span aria-hidden="true">&times;</span></button>' +
+        (bits.length
+          ? '<span class="pan__vis"><span class="pan__qty">' +
+              esc(bits.join(' · ')) + '</span></span>'
+          : '') +
       '</li>';
     }).join('');
   }
@@ -246,8 +254,10 @@
 
     var remove = e.target.closest('[data-remove]');
     if (remove) {
-      cart.splice(Number(remove.getAttribute('data-remove')), 1);
-      say('');
+      var gone = cart.splice(Number(remove.getAttribute('data-remove')), 1)[0];
+      /* Said out loud so the change is announced to a screen reader, which
+         would otherwise just lose a row with no explanation. */
+      say(gone ? 'Took ' + itemOf(gone.id).name + ' off your order.' : '');
       paint();
       return;
     }
