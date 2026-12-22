@@ -248,6 +248,10 @@ needs doing.
 
 Only paid orders appear. There is no "pending" to chase.
 
+**A ticked row goes grey** — text and background both — so what is left
+unticked is what still needs doing. Nothing is hidden or deleted; it can
+all still be read back.
+
 The same tick box is on the **Contact** and **Catering Quotes** tabs.
 
 If the Orders tab or the tick boxes aren't there yet, run **Stadium 1 BBQ →

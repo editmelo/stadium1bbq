@@ -277,22 +277,43 @@ function applyOrderFormatting(sheet) {
   sheet.setColumnWidth(7, 320);   /* Items: the long one */
   sheet.setColumnWidth(9, 230);
 
-  /* A ticked row should stop competing for attention. Formatting may be
-     laid over rows that do not exist yet; unlike a checkbox that costs
-     nothing and covers the next order too. */
   var span = Math.max(rows, 1);
   sheet.getRange(2, 1, span, ORDER_COLS.length)
        .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
-  var rules = sheet.getConditionalFormatRules().filter(function (r) {
-    return String(r.getBooleanCondition() &&
-                  r.getBooleanCondition().getCriteriaValues()[0]).indexOf('$A2') === -1;
+  applyDoneGreying(sheet);
+}
+
+/* ---- ticked rows go grey ----------------------------------------------
+
+   Greyed, not hidden or deleted: "accounted for" is not "gone", and
+   Shon still needs to be able to look back at what was handled.
+
+   The rule covers the whole grid rather than the rows that exist today,
+   so it keeps working as rows are added without being re-applied. */
+
+var DONE_GREY = '#9e9e9e';
+var DONE_FILL = '#f3f3f3';
+
+function applyDoneGreying(sheet) {
+  var columns = Math.max(sheet.getLastColumn(), 1);
+  var rows = Math.max(sheet.getMaxRows() - 1, 1);
+
+  /* Ours is replaced rather than added to, or every run of the setup
+     menu would stack another identical rule on top of the last. */
+  var kept = sheet.getConditionalFormatRules().filter(function (rule) {
+    var condition = rule.getBooleanCondition();
+    var values = condition ? condition.getCriteriaValues() : [];
+    return String(values[0] || '').indexOf('$A2=TRUE') === -1;
   });
-  rules.push(SpreadsheetApp.newConditionalFormatRule()
+
+  kept.push(SpreadsheetApp.newConditionalFormatRule()
     .whenFormulaSatisfied('=$A2=TRUE')
-    .setFontColor('#9e9e9e')
-    .setRanges([sheet.getRange(2, 1, span, ORDER_COLS.length)])
+    .setFontColor(DONE_GREY)
+    .setBackground(DONE_FILL)
+    .setRanges([sheet.getRange(2, 1, rows, columns)])
     .build());
-  sheet.setConditionalFormatRules(rules);
+
+  sheet.setConditionalFormatRules(kept);
 }
 
 /* Shon asked for the same tick box on the enquiry tabs. Those tabs already
@@ -300,14 +321,20 @@ function applyOrderFormatting(sheet) {
    rebuilding the tab, and does nothing if it is already there. */
 function ensureDoneColumn(sheet) {
   if (!sheet || sheet.getLastColumn() === 0) return;
-  if (String(sheet.getRange(1, 1).getValue()).trim() === 'Done') return;
 
-  sheet.insertColumnBefore(1);
-  sheet.getRange(1, 1).setValue('Done').setFontWeight('bold');
-  sheet.setColumnWidth(1, 60);
-  var rows = sheet.getLastRow() - 1;
-  if (rows > 0) sheet.getRange(2, 1, rows, 1).insertCheckboxes();
-  sheet.setFrozenRows(1);
+  if (String(sheet.getRange(1, 1).getValue()).trim() !== 'Done') {
+    sheet.insertColumnBefore(1);
+    sheet.getRange(1, 1).setValue('Done').setFontWeight('bold');
+    sheet.setColumnWidth(1, 60);
+    var rows = sheet.getLastRow() - 1;
+    if (rows > 0) sheet.getRange(2, 1, rows, 1).insertCheckboxes();
+    sheet.setFrozenRows(1);
+  }
+
+  /* Applied every time, not only when the column is new: the tabs that
+     already had a tick box predate the greying and would never get it
+     otherwise. */
+  applyDoneGreying(sheet);
 }
 
 /* Run from the Sheet's own menu. Safe to run as often as you like.

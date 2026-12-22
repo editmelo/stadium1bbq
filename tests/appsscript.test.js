@@ -100,6 +100,8 @@ function makeSheet(name) {
     setFrozenRows(n) { sheet.frozen = n; return sheet; },
     setColumnWidth(c, w) { sheet.widths[c] = w; return sheet; },
     getLastColumn() { return grid.reduce((m, r) => Math.max(m, r.length), 0); },
+    /* A real sheet is 1000 rows whether or not they hold anything. */
+    getMaxRows() { return Math.max(grid.length, 1000); },
     /* Shifts every row one to the right, which is the whole point: the
        Contact tab already has data in it when the Done column arrives. */
     insertColumnBefore(c) {
@@ -147,8 +149,15 @@ function makeWorld() {
       newConditionalFormatRule: () => {
         const rule = { getBooleanCondition: () => null };
         const builder = {
-          whenFormulaSatisfied(f) { rule.formula = f; return builder; },
+          whenFormulaSatisfied(f) {
+            rule.formula = f;
+            /* Real rules expose the formula back through this, which is
+               how the script spots and replaces its own. */
+            rule.getBooleanCondition = () => ({ getCriteriaValues: () => [f] });
+            return builder;
+          },
           setFontColor(c) { rule.fontColor = c; return builder; },
+          setBackground(c) { rule.background = c; return builder; },
           setRanges(r) { rule.ranges = r; return builder; },
           build: () => rule
         };
@@ -356,6 +365,11 @@ console.log('\n--- a paid order lands on the Orders tab ---');
     w.tab('Orders').rows()[1][8], 'pay_ABC123');
   check('the column carries tick boxes',
     w.tab('Orders').checkboxes.some(c => c.col === 1), true);
+  check('and a ticked order greys out too',
+    [w.tab('Orders').formatRules.length,
+     w.tab('Orders').formatRules[0].formula,
+     w.tab('Orders').formatRules[0].background],
+    [1, '=$A2=TRUE', '#f3f3f3']);
   check('Shon gets an email about it', w.outbox.length, 1);
   check('the subject says what and when', w.outbox[0].subject,
     'Order paid — $57.25 — Wednesday, January 13, 2027');
@@ -420,6 +434,16 @@ console.log('\n--- the Done box on a tab that already has rows in it ---');
   check('the boxes went in column one',
     legacy.checkboxes.some(c => c.col === 1), true);
 
+  /* Ticking a box has to be visible at a glance, or the column is just
+     decoration. The whole row goes grey. */
+  check('a rule greys the whole row when the box is ticked',
+    legacy.formatRules.length, 1);
+  check('triggered by the tick box in column A',
+    legacy.formatRules[0].formula, '=$A2=TRUE');
+  check('greying the text and the background',
+    [legacy.formatRules[0].fontColor, legacy.formatRules[0].background],
+    ['#9e9e9e', '#f3f3f3']);
+
   /* The Orders tab is otherwise made by the first paid order, so until
      one arrives it looks like the setup silently failed. */
   check('it also creates the Orders tab, before any order exists',
@@ -439,6 +463,9 @@ console.log('\n--- the Done box on a tab that already has rows in it ---');
   check('and does not shift the data again', legacy.rows()[1], first);
   check('no second Done column',
     legacy.rows()[0].filter(h => h === 'Done').length, 1);
+  /* Three runs must not leave three identical greying rules behind. */
+  check('and no stack of duplicate greying rules',
+    legacy.formatRules.length, 1);
 
   /* A tick survives the next submission arriving. */
   legacy.getRange(2, 1, 1, 1).setValues([[true]]);
@@ -448,6 +475,25 @@ console.log('\n--- the Done box on a tab that already has rows in it ---');
   check('the new row landed below it, unticked', legacy.rows()[3][0], false);
   check('and in the right columns',
     legacy.rows()[3][2], 'Third Caller');
+}
+
+console.log('\n--- a tab that already had a tick box but no greying ---');
+{
+  /* Exactly Shon's Contact tab: the Done column shipped before the
+     greying did, so the column is there and the rule is not. */
+  const w = makeWorld();
+  const tab = w.book.insertSheet('Contact');
+  tab.appendRow(['Done', 'Received', 'Name', 'Phone', 'Email', 'About', 'Message']);
+  tab.appendRow([true, '2026-12-20', 'Handled Already', '317-555-0199',
+                 'done@example.com', 'Catering', 'Sorted.']);
+
+  check('it has the box but no rule yet', tab.formatRules.length, 0);
+  w.sandbox.setUpTabs();
+  check('the setup adds the greying without touching the column',
+    [tab.formatRules.length, tab.rows()[0][0]], [1, 'Done']);
+  check('the already-ticked row keeps its tick', tab.rows()[1][0], true);
+  check('and no column was inserted on top of the existing one',
+    tab.rows()[0].filter(h => h === 'Done').length, 1);
 }
 
 /* ---- the forms, still working ------------------------------------------ */
