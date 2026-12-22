@@ -477,6 +477,44 @@ console.log('\n--- the Done box on a tab that already has rows in it ---');
     legacy.rows()[3][2], 'Third Caller');
 }
 
+console.log('\n--- the setup builds every tab, before anyone fills a form in ---');
+{
+  /* Catering Quotes did not exist until the first real enquiry, which
+     from the Sheet is indistinguishable from the form being broken. */
+  const w = makeWorld();
+  check('nothing exists to start with',
+    [!!w.tab('Catering Quotes'), !!w.tab('Contact'), !!w.tab('Orders')],
+    [false, false, false]);
+
+  w.sandbox.setUpTabs();
+
+  check('all three are built', 
+    [!!w.tab('Catering Quotes'), !!w.tab('Contact'), !!w.tab('Orders')],
+    [true, true, true]);
+  check('the quote tab has every field the form collects',
+    w.tab('Catering Quotes').rows()[0],
+    ['Done', 'Received', 'Name', 'Phone', 'Email', 'Event date', 'Guests',
+     'Event type', 'Service style', 'Budget', 'Location', 'Menu interest',
+     'Heard about us', 'Notes']);
+  check('and nothing but the header', w.tab('Catering Quotes').rows().length, 1);
+  check('with the greying rule already on it',
+    w.tab('Catering Quotes').formatRules[0].formula, '=$A2=TRUE');
+
+  /* An empty tab must not swallow the first real submission. */
+  w.post({ secret: 'TEST_SECRET', form: 'quote', fields: {
+    name: 'Ada Reyes', phone: '317-555-0123', email: 'ada@example.com',
+    guests: '60', message: 'Office party.' } });
+  check('the first real enquiry lands under the header',
+    w.tab('Catering Quotes').rows().length, 2);
+  check('in the right columns',
+    w.tab('Catering Quotes').rows()[1].slice(2, 5),
+    ['Ada Reyes', '317-555-0123', 'ada@example.com']);
+  check('unticked, ready to work through',
+    w.tab('Catering Quotes').rows()[1][0], false);
+  check('and the header was not duplicated',
+    w.tab('Catering Quotes').rows()[0][2], 'Name');
+}
+
 console.log('\n--- a tab that already had a tick box but no greying ---');
 {
   /* Exactly Shon's Contact tab: the Done column shipped before the

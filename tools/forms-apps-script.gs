@@ -344,32 +344,47 @@ function ensureDoneColumn(sheet) {
    Orders means the first paid order — so without this the tab is
    invisible until money moves, and it looks like nothing worked. */
 function setUpTabs() {
-  var book = SpreadsheetApp.getActiveSpreadsheet();
-  Object.keys(FORMS).forEach(function (key) {
-    ensureDoneColumn(book.getSheetByName(FORMS[key].tab));
-  });
+  Object.keys(FORMS).forEach(function (key) { formSheet(FORMS[key]); });
   ordersSheet();
 }
 
 /* ---- Sheet ------------------------------------------------------------ */
 
-function writeRow(spec, fields) {
+/* The tab for a form, made if it is not there yet.
+
+   Tabs used to appear only when somebody filled the form in, which
+   meant Catering Quotes did not exist at all until the first real
+   enquiry — indistinguishable, from the Sheet, from the form being
+   broken. The setup menu now builds them empty so they can be seen
+   and checked before anyone relies on them. */
+function formSheet(spec) {
   var book = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = book.getSheetByName(spec.tab);
+  if (sheet) { ensureDoneColumn(sheet); return sheet; }
 
-  if (!sheet) {
-    sheet = book.insertSheet(spec.tab);
-    var header = ['Done', 'Received'].concat(spec.fields.map(function (f) {
-      return spec.labels[f] || f;
-    }));
-    sheet.appendRow(header);
-    sheet.getRange(1, 1, 1, header.length).setFontWeight('bold');
-    sheet.setColumnWidth(1, 60);
-    sheet.setFrozenRows(1);
-  } else {
-    ensureDoneColumn(sheet);
-  }
+  sheet = book.insertSheet(spec.tab);
+  var header = ['Done', 'Received'].concat(spec.fields.map(function (f) {
+    return spec.labels[f] || f;
+  }));
+  sheet.appendRow(header);
+  sheet.getRange(1, 1, 1, header.length).setFontWeight('bold');
+  sheet.setColumnWidth(1, 60);
+  sheet.setColumnWidth(2, 150);
+  sheet.setFrozenRows(1);
 
+  /* Free text needs room; the rest are a line each. */
+  spec.fields.forEach(function (f, i) {
+    if (f === 'message' || f === 'menu_interest' || f === 'location') {
+      sheet.setColumnWidth(i + 3, 300);
+    }
+  });
+
+  applyDoneGreying(sheet);
+  return sheet;
+}
+
+function writeRow(spec, fields) {
+  var sheet = formSheet(spec);
   var row = [false, new Date()].concat(spec.fields.map(function (f) {
     return String(fields[f] == null ? '' : fields[f]);
   }));

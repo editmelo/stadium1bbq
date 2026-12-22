@@ -258,10 +258,10 @@ If the Orders tab or the tick boxes aren't there yet, run **Stadium 1 BBQ →
 Set up the Orders tab and Done boxes** once from the Sheet's menu bar. Safe
 to run more than once.
 
-> The Orders tab is created by that menu item or by the first paid order,
-> whichever happens first. A Google Sheet tab only exists once something
-> makes it, so before either of those there is nothing to see — that is not
-> a sign the setup failed.
+> **Tabs only exist once something makes them.** Running that menu item
+> builds all three — **Catering Quotes**, **Contact** and **Orders** —
+> empty, with their headers. Before that, a tab nobody has written to is
+> simply absent, which looks exactly like the form being broken but is not.
 
 ---
 
