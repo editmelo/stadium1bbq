@@ -542,6 +542,9 @@ console.log('\n--- a tab that already had a tick box but no greying ---');
                  'done@example.com', 'Catering', 'Sorted.']);
 
   check('it has the box but no rule yet', tab.formatRules.length, 0);
+  /* This is Shon's Catering Quotes tab exactly: created by a version
+     that made the column and not the rule. Running the setup must
+     retrofit it rather than requiring the tab be rebuilt. */
   w.sandbox.setUpTabs();
   check('the setup adds the greying without touching the column',
     [tab.formatRules.length, tab.rows()[0][0]], [1, 'Done']);
@@ -644,6 +647,15 @@ console.log('\n--- the forms the tab was added alongside ---');
     w.tab('Catering Quotes').rows()[0].slice(0, 2), ['Done', 'Received']);
   check('and the lead arrives unticked',
     w.tab('Catering Quotes').rows()[1][0], false);
+  /* A tab born from a submission shipped once with the tick box but no
+     greying rule, so ticking it did nothing visible. Tabs made this way
+     and tabs made by the setup menu must come out the same. */
+  check('a tab created by a submission is greyed too',
+    [w.tab('Catering Quotes').formatRules.length,
+     w.tab('Catering Quotes').formatRules[0].formula,
+     w.tab('Catering Quotes').formatRules[0].fontColor,
+     w.tab('Catering Quotes').formatRules[0].background],
+    [1, '=$A2=TRUE', '#9e9e9e', '#f3f3f3']);
 
   check('one email went out', w.outbox.length, 1);
   check('the subject triages from a phone', w.outbox[0].subject,
