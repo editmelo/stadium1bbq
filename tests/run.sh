@@ -33,6 +33,8 @@ fail=0
 # Needs neither Chrome nor the servers — it runs the Apps Script source
 # against a fake Sheet, so it goes first and fails fast.
 node "$HERE/appsscript.test.js" || fail=1
+node "$HERE/markets.test.js"    || fail=1
+node "$HERE/webhook.test.js"    || fail=1
 node "$HERE/cart.test.js"    || fail=1
 node "$HERE/offline.test.js" || fail=1
 node "$HERE/soldout.test.js" || fail=1

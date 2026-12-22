@@ -67,6 +67,9 @@ function doPost(e) {
     /* The website asking what is off the menu, not a customer submission. */
     if (body.action === 'availability') return availability(body.catalog);
 
+    /* A paid order, relayed by the website after Square confirmed it. */
+    if (body.action === 'order') return recordOrder(body.order);
+
     var spec = FORMS[body.form];
     if (!spec) return reply(false, 'Unknown form');
 
@@ -199,7 +202,121 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Stadium 1 BBQ')
     .addItem('Put everything back on the menu', 'allBackOn')
+    .addItem('Add the Done boxes to every tab', 'addDoneBoxesEverywhere')
     .addToUi();
+}
+
+/* ---- Orders ------------------------------------------------------------
+
+   Written when Square tells the website a payment went through, so every
+   row here is money already taken — not a cart somebody abandoned.
+
+   Column A is the tick box. Square is the record of what was paid; this
+   tab is the record of what still has to be cooked and handed over. */
+
+var ORDERS_TAB = 'Orders';
+var ORDER_COLS = ['Done', 'Received', 'Pickup', 'Customer', 'Phone', 'Email',
+                  'Items', 'Total', 'Square payment'];
+
+/* Square can send the same event more than once, and will retry one it
+   thinks failed. Keyed on the payment id so a repeat is ignored rather
+   than cooked twice. */
+function recordOrder(order) {
+  if (!order || !order.payment_id) return reply(false, 'Order missing payment id');
+
+  var sheet = ordersSheet();
+  var id = String(order.payment_id);
+
+  var rows = sheet.getLastRow() - 1;
+  if (rows > 0) {
+    var seen = sheet.getRange(2, ORDER_COLS.length, rows, 1).getValues();
+    for (var i = 0; i < seen.length; i++) {
+      if (String(seen[i][0]) === id) return reply(true, 'Already recorded');
+    }
+  }
+
+  sheet.appendRow([
+    false,
+    new Date(),
+    String(order.pickup || ''),
+    String(order.customer || ''),
+    String(order.phone || ''),
+    String(order.email || ''),
+    String(order.items || ''),
+    String(order.total || ''),
+    id
+  ]);
+  applyOrderFormatting(sheet);
+  notifyOrder(order);
+  return reply(true, 'Recorded');
+}
+
+function ordersSheet() {
+  var book = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = book.getSheetByName(ORDERS_TAB);
+  if (sheet) { ensureDoneColumn(sheet); return sheet; }
+
+  sheet = book.insertSheet(ORDERS_TAB, 1);   /* right after This Week */
+  sheet.appendRow(ORDER_COLS);
+  applyOrderFormatting(sheet);
+  return sheet;
+}
+
+function applyOrderFormatting(sheet) {
+  /* insertCheckboxes writes FALSE into the cells it touches, so running
+     it over an empty tab leaves a row that is blank but no longer empty,
+     and the first real order then lands underneath it. Only ever applied
+     to rows that already hold an order. */
+  var rows = sheet.getLastRow() - 1;
+  sheet.getRange(1, 1, 1, ORDER_COLS.length).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  if (rows > 0) sheet.getRange(2, 1, rows, 1).insertCheckboxes();
+  sheet.setColumnWidth(1, 60);
+  sheet.setColumnWidth(2, 150);
+  sheet.setColumnWidth(3, 170);
+  sheet.setColumnWidth(7, 320);   /* Items: the long one */
+  sheet.setColumnWidth(9, 230);
+
+  /* A ticked row should stop competing for attention. Formatting may be
+     laid over rows that do not exist yet; unlike a checkbox that costs
+     nothing and covers the next order too. */
+  var span = Math.max(rows, 1);
+  sheet.getRange(2, 1, span, ORDER_COLS.length)
+       .setWrapStrategy(SpreadsheetApp.WrapStrategy.CLIP);
+  var rules = sheet.getConditionalFormatRules().filter(function (r) {
+    return String(r.getBooleanCondition() &&
+                  r.getBooleanCondition().getCriteriaValues()[0]).indexOf('$A2') === -1;
+  });
+  rules.push(SpreadsheetApp.newConditionalFormatRule()
+    .whenFormulaSatisfied('=$A2=TRUE')
+    .setFontColor('#9e9e9e')
+    .setRanges([sheet.getRange(2, 1, span, ORDER_COLS.length)])
+    .build());
+  sheet.setConditionalFormatRules(rules);
+}
+
+/* Shon asked for the same tick box on the enquiry tabs. Those tabs already
+   exist with data in them, so this inserts the column rather than
+   rebuilding the tab, and does nothing if it is already there. */
+function ensureDoneColumn(sheet) {
+  if (!sheet || sheet.getLastColumn() === 0) return;
+  if (String(sheet.getRange(1, 1).getValue()).trim() === 'Done') return;
+
+  sheet.insertColumnBefore(1);
+  sheet.getRange(1, 1).setValue('Done').setFontWeight('bold');
+  sheet.setColumnWidth(1, 60);
+  var rows = sheet.getLastRow() - 1;
+  if (rows > 0) sheet.getRange(2, 1, rows, 1).insertCheckboxes();
+  sheet.setFrozenRows(1);
+}
+
+/* Run from the Sheet's own menu. Safe to run as often as you like. */
+function addDoneBoxesEverywhere() {
+  var book = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(FORMS).forEach(function (key) {
+    ensureDoneColumn(book.getSheetByName(FORMS[key].tab));
+  });
+  ensureDoneColumn(book.getSheetByName(ORDERS_TAB));
 }
 
 /* ---- Sheet ------------------------------------------------------------ */
@@ -210,18 +327,22 @@ function writeRow(spec, fields) {
 
   if (!sheet) {
     sheet = book.insertSheet(spec.tab);
-    var header = ['Received'].concat(spec.fields.map(function (f) {
+    var header = ['Done', 'Received'].concat(spec.fields.map(function (f) {
       return spec.labels[f] || f;
     }));
     sheet.appendRow(header);
     sheet.getRange(1, 1, 1, header.length).setFontWeight('bold');
+    sheet.setColumnWidth(1, 60);
     sheet.setFrozenRows(1);
+  } else {
+    ensureDoneColumn(sheet);
   }
 
-  var row = [new Date()].concat(spec.fields.map(function (f) {
+  var row = [false, new Date()].concat(spec.fields.map(function (f) {
     return String(fields[f] == null ? '' : fields[f]);
   }));
   sheet.appendRow(row);
+  sheet.getRange(sheet.getLastRow(), 1).insertCheckboxes();
 }
 
 /* ---- Email ------------------------------------------------------------ */
@@ -248,6 +369,36 @@ function notify(formKey, spec, fields) {
      because a malformed Reply-To makes Gmail reject the whole send. */
   if (/^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(String(fields.email || '').trim())) {
     options.replyTo = String(fields.email).trim();
+  }
+
+  MailApp.sendEmail(NOTIFY, subject, body, options);
+}
+
+/* Square's own "payment received" email cannot be pointed at an address
+   of our choosing — it goes to the account's primary address and to full
+   access team members, and that is the whole of it. This one can go
+   wherever NOTIFY says, and unlike Square's it lists the food. */
+function notifyOrder(order) {
+  var subject = 'Order paid — ' + clean(order.total || '') +
+                (order.pickup ? ' — ' + clean(order.pickup) : '');
+
+  var lines = [
+    pad('Pickup')   + String(order.pickup || 'not set'),
+    pad('Customer') + String(order.customer || 'not given'),
+    pad('Phone')    + String(order.phone || 'not given'),
+    pad('Email')    + String(order.email || 'not given'),
+    pad('Total')    + String(order.total || '')
+  ];
+
+  var body =
+    'A website order has been paid for.\n\n' +
+    lines.join('\n') + '\n\n' +
+    'Food\n' + String(order.items || '').split(' | ').join('\n') + '\n\n' +
+    'It is on the Orders tab of the Sheet. Tick Done once it is handed over.\n';
+
+  var options = { name: 'Stadium 1 BBQ website' };
+  if (/^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(String(order.email || '').trim())) {
+    options.replyTo = String(order.email).trim();
   }
 
   MailApp.sendEmail(NOTIFY, subject, body, options);

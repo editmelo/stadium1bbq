@@ -271,6 +271,8 @@ Payments SDK, which would take money without creating an order.
 | `api/menu.js` | `GET /api/menu` — serves the catalog so the page renders from it, plus `ordering: true/false` and what is off this week. |
 | `api/_availability.js` | Asks the Sheet's **This Week** tab what Shon has cancelled. Shared by menu and checkout. |
 | `api/checkout.js` | `POST /api/checkout` — prices the cart, asks Square for a payment link. |
+| `api/_markets.js` | The market dates and the noon-the-day-before cut-off. Shared by menu and checkout. |
+| `api/order-webhook.js` | `POST /api/order-webhook` — Square's call when a payment clears. Writes the Sheet row and the email. |
 | `assets/js/order.js` | The cart. Fetches the menu, holds the lines, sends the browser to Square. |
 | `order-confirmed/` | Where Square sends people after they pay. |
 
@@ -361,6 +363,45 @@ Three things about this are deliberate:
   existed. Failing the other way would turn a Google blip into a dead order
   button, and that is the worse outage.
 
+### The ordering cut-off
+
+Shon cooks to a count, so ordering for a market closes at **noon Eastern the
+day before it**. `api/_markets.js` holds the dates and works the rest out.
+
+- The cut-off is **derived from the date**, not listed. December 15 2026 is
+  a Tuesday market, and it closes on the Monday without anyone having said
+  so.
+- **Eastern is asked for, not assumed.** The offset comes from `Intl`, so
+  the cut-off does not drift by an hour each March.
+- Past the cut-off, the page **rolls to the next published market** rather
+  than closing. Closing would mean a dead order button most of the time,
+  since the markets are a fortnight apart.
+- The page sends the market it believes in, and **`api/checkout.js` refuses
+  a mismatch** — same stale-page problem as a cancelled item, same answer.
+- The date list and the table on `/find-us` are two copies of one thing, so
+  `markets.test.js` **compares them and fails if they drift**. Edit both.
+
+### Orders in the Sheet
+
+Square's "payment received" email goes to the account's primary address and
+to full-access team members, and **no setting redirects it**. So Square
+calls `api/order-webhook.js` when a payment clears, and that writes a row on
+the Sheet's **Orders** tab and sends an email that actually lists the food.
+
+- Only **`payment.updated` with status `COMPLETED`** does any work. An order
+  exists before money moves; a payment does not. Abandoned carts never
+  appear.
+- Every call is **HMAC-verified against the subscription's signature key**
+  before anything is written. The URL is guessable and what it does on
+  success is write to Shon's Sheet and send mail on her Google quota.
+- **Repeats are ignored**, keyed on the payment id. Square retries anything
+  it thinks failed and may send an event more than once by design.
+- A failure downstream returns **500 on purpose**, so Square retries rather
+  than dropping an order that was genuinely paid for.
+
+Switching it on needs one owner-only value from Shon; steps are in
+[`tools/SETUP.md`](tools/SETUP.md).
+
 ### Testing it
 
 ```
@@ -370,15 +411,20 @@ Three things about this are deliberate:
 Needs Node and Google Chrome; no install step. It drives a headless
 browser through the real cart against the real API handlers with Square
 stubbed out, and checks both states — credentials set and credentials
-missing. **179 checks at the time of writing**, across five suites:
+missing. **288 checks at the time of writing**, across seven suites:
 
-| Suite | What it covers |
-| --- | --- |
-| `appsscript.test.js` | The Apps Script, run against a fake Sheet. No Chrome needed. |
-| `cart.test.js` | Building an order and handing it to Square. |
-| `offline.test.js` | The page with no Square credentials set. |
-| `soldout.test.js` | Cancelling items for the week, UI and the server-side block. |
-| `forms.test.js` | The quote and contact forms. |
+| Suite | What it covers | Needs Chrome |
+| --- | --- | --- |
+| `appsscript.test.js` | The Apps Script, run against a fake Sheet. | no |
+| `markets.test.js` | The cut-off, the DST edges, and the date list against `/find-us`. | no |
+| `webhook.test.js` | The Square webhook: signatures, filtering, retries. | no |
+| `cart.test.js` | Building an order and handing it to Square. | yes |
+| `offline.test.js` | The page with no Square credentials set. | yes |
+| `soldout.test.js` | Cancelling items for the week, UI and the server-side block. | yes |
+| `forms.test.js` | The quote and contact forms. | yes |
+
+The three that need neither Chrome nor the stand-in servers run first, so a
+broken build fails in a second rather than a minute.
 
 `appsscript.test.js` earns its place: the script is the one piece nobody can
 step through once it is pasted into Google, where a mistake shows up as a

@@ -186,6 +186,96 @@ Sheet once, following the deploy.)
 
 ---
 
+## Switching on the Orders tab
+
+Separate job from the Sheet above, and it needs one more thing from Shon.
+Do the Sheet first — the Orders tab writes into the same script.
+
+Square's own "payment received" email **cannot** be pointed at an address of
+your choosing. It goes to the account's primary address and to full-access
+team members, and there is no setting that changes that. This is the way
+round it: Square tells the website a payment cleared, and the website writes
+the row and sends the email.
+
+**What you need from Shon** (owner-only, same as the access token was):
+
+1. In **developer.squareup.com**, open the application, then **Webhooks →
+   Subscriptions → Add subscription**.
+2. Name it `Website orders`. URL:
+   `https://www.stadium1bbq.com/api/order-webhook`
+3. API version: leave it on the newest.
+4. Events: tick **`payment.updated`** only. Nothing else is needed, and
+   every extra event is more traffic for no benefit.
+5. Save, then open the subscription and copy the **Signature key**.
+
+**Then in Vercel** (Settings → Environment Variables), add:
+
+| Key | Value | Type |
+| --- | --- | --- |
+| `SQUARE_WEBHOOK_SIGNATURE_KEY` | the signature key you just copied | Secret |
+
+Redeploy. That's it — `SQUARE_ACCESS_TOKEN`, `FORMS_ENDPOINT` and
+`FORMS_SECRET` are already set and get reused.
+
+**Checking it worked.** Place a real order for a cheap item, pay it, then
+refund it in Square. Within a few seconds there should be a row on the
+**Orders** tab and an email at the address in `NOTIFY`. If nothing arrives,
+Vercel's function logs for `/api/order-webhook` will say which step failed —
+a `401` there means the signature key is wrong or the subscription URL
+doesn't match what Square is calling.
+
+> **Why `payment.updated` and not `order.created`?** An order exists the
+> moment someone clicks through to Square, before any money moves. Only a
+> completed payment means food needs cooking, so that's the only thing that
+> writes a row. Carts people abandon never show up.
+
+---
+
+## Using the Orders tab
+
+This part is Shon's too.
+
+Every paid website order lands here as a row. **Tick the box in column A**
+once it's been handed over — the row greys out so what's left is what still
+needs doing.
+
+- **Pickup** says which market the order is for. Ordering for a market
+  closes at noon the day before, so nothing lands here that can't be cooked.
+- **Items** lists the plates with their sides, exactly as the customer chose
+  them.
+- **Square payment** is the id, for matching against Square if a customer
+  queries something. Nothing needs to be done with it.
+
+Only paid orders appear. There is no "pending" to chase.
+
+The same tick box is on the **Contact** and **Catering Quotes** tabs. If it
+isn't there yet, run **Stadium 1 BBQ → Add the Done boxes to every tab**
+once from the Sheet's menu bar. It's safe to run more than once.
+
+---
+
+## Ordering cut-off times
+
+Internal note — not advertised on the site.
+
+| For | Orders close |
+| --- | --- |
+| Wednesday market | **Tuesday 12:00 PM ET** |
+| Friday lunch delivery | **Thursday 12:00 PM ET** |
+
+The **market** cut-off is enforced by the site: after noon the day before,
+the order page rolls to the next published market date and the server
+refuses anything still pointed at the old one. The date list lives in
+`api/_markets.js` and must match the table on `/find-us` — a test fails if
+they drift.
+
+**Friday lunch delivery is not on the site at all.** It isn't advertised, so
+nothing enforces that cut-off; it's recorded here so it isn't lost. If it
+becomes a customer-facing service, it needs its own menu, delivery area,
+minimum order and fee before any of this can take orders for it.
+
+---
+
 ## If something goes wrong
 
 **The page says "not connected yet."** The environment variables aren't

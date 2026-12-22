@@ -120,8 +120,40 @@
       });
   }
 
+  /* "Pick it up at the tent" means nothing without a date on it, and the
+     cut-off is the thing most likely to catch somebody out, so both are
+     said above the menu rather than buried in the small print. */
+  function marketNote() {
+    if (menu.marketClosed) {
+      return '<p class="order-cutoff is-closed">' +
+        '<strong>Ordering is closed.</strong> The published market dates have run out. ' +
+        'Call <a href="tel:+13173321327">(317) 332-1327</a> and Shon will sort you out.</p>';
+    }
+    if (!menu.market) return '';
+    var m = menu.market;
+    /* Worked out here rather than served, because /api/menu is cached
+       for a minute and "closes soon" should not be a minute stale. */
+    var left = Date.parse(m.cutoff) - Date.now();
+    var soon = isFinite(left) && left > 0 && left <= 36 * 3600 * 1000;
+    return '<p class="order-cutoff' + (soon ? ' is-soon' : '') + '">' +
+      'You are ordering for <strong>' + esc(m.label) + '</strong>' +
+      (m.note ? ' (' + esc(m.note) + ')' : '') + ', pickup at the tent. ' +
+      'Ordering for it closes <strong>' + esc(m.cutoffLabel) + '</strong>.</p>';
+  }
+
   function render() {
     claimOrderButtons();
+
+    /* No dates left to cook for. Drawing a menu and a pay button over
+       that would be a lie the server would then have to refuse. */
+    if (menu.marketClosed) {
+      root.innerHTML = '<div class="notice">' +
+        '<strong>Online ordering is closed for now.</strong> ' +
+        'The published market dates have run out. Catering is still open &mdash; ' +
+        '<a href="/catering#quote">ask for a quote</a> ' +
+        'or call <a href="tel:+13173321327">(317) 332-1327</a>.</div>';
+      return;
+    }
 
     /* Everything off means there is no pop-up this week. An empty grid
        beside a cart would read as a broken page. */
@@ -136,7 +168,7 @@
 
     root.innerHTML =
       '<div class="builder">' +
-        '<div class="panel">' + soldOutNote() + '<div class="order-grid">' +
+        '<div class="panel">' + marketNote() + soldOutNote() + '<div class="order-grid">' +
           menu.items.map(cardFor).join('') +
         '</div></div>' +
         '<div class="ticket order-cart is-empty">' +
@@ -275,6 +307,10 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        /* Which market this page thinks it is buying for. If the cut-off
+           passed while it sat open, the server says so rather than
+           quietly selling next fortnight's food as this week's. */
+        market: menu.market ? menu.market.date : '',
         cart: cart.map(function (l) { return { id: l.id, qty: l.qty, choices: l.choices }; })
       })
     }).then(function (r) {
@@ -327,6 +363,8 @@
       .then(function (data) {
         if (!data || !data.items || !data.items.length || !data.ordering) return;
         menu = data;
+        /* The cart survives a market moving on — the food is the same,
+           it is the pickup date that changed, and the notice now says so. */
         cart = cart.filter(orderable);
         render();
         /* render() repaints the status line away, so it goes back up. */

@@ -20,6 +20,7 @@
 
 const { priceOrder } = require('./_catalog');
 const { offThisWeek, cartBlockedBy } = require('./_availability');
+const { orderingWindow } = require('./_markets');
 
 const SQUARE_VERSION = '2026-09-16';
 const HOSTS = {
@@ -54,10 +55,11 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  let cart, lineItems, total;
+  let cart, lineItems, total, claimedMarket;
   try {
     const body = readBody(req);
     cart = body.cart;
+    claimedMarket = body.market ? String(body.market) : '';
     const priced = priceOrder(cart);
     lineItems = priced.lineItems;
     total = priced.total;
@@ -81,6 +83,34 @@ module.exports = async function handler(req, res) {
     });
   }
 
+  /* Shon shops and preps to a count, so ordering for a market closes at
+     noon the day before it. Two different things are checked here.
+
+     First, whether there is a market left to cook for at all. The
+     organisers publish one season at a time, and when it runs out the
+     honest answer is to stop taking money and point at the phone.
+
+     Second, whether the page the customer is looking at still agrees
+     with us about which market this is. Someone who opened the page at
+     eleven and paid at one would otherwise buy food for a market that
+     closed in between — the same stale-page problem as a sold-out item,
+     and the same answer: decide it here, where it cannot be skipped. */
+  const window = orderingWindow(Date.now());
+  if (!window.open) {
+    return res.status(409).json({
+      error: 'Online ordering is closed — the published market dates have run out. ' +
+             'Call (317) 332-1327 and Shon will sort you out.',
+      marketClosed: true
+    });
+  }
+  if (claimedMarket && claimedMarket !== window.market.date) {
+    return res.status(409).json({
+      error: 'Ordering for that market has closed. Your order would now be for ' +
+             window.market.label + ' — have a look and try again.',
+      market: window.market.date
+    });
+  }
+
   const origin = process.env.SITE_ORIGIN ||
     (req.headers && req.headers.origin) || 'https://www.stadium1bbq.com';
 
@@ -88,7 +118,13 @@ module.exports = async function handler(req, res) {
     idempotency_key: (globalThis.crypto && crypto.randomUUID)
       ? crypto.randomUUID()
       : String(Date.now()) + Math.random().toString(36).slice(2),
-    order: { location_id: locationId, line_items: lineItems },
+    /* The note rides along to Shon's kitchen ticket and comes back to us
+       on the webhook, so the Sheet row knows which market it is for. */
+    order: {
+      location_id: locationId,
+      line_items: lineItems,
+      note: 'Pickup: ' + window.market.longLabel
+    },
     checkout_options: {
       redirect_url: origin.replace(/\/+$/, '') + '/order-confirmed',
       ask_for_shipping_address: false,   /* pickup, so no address */
@@ -123,6 +159,7 @@ module.exports = async function handler(req, res) {
   return res.status(200).json({
     url: data.payment_link.url,
     orderId: data.payment_link.order_id,
+    market: window.market.date,
     total
   });
 };

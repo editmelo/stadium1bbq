@@ -57,13 +57,31 @@ function makeSheet(name) {
     setDataValidation(rule) {
       sheet.validation.push({ row, col, numRows, numCols, rule });
       return this;
-    }
+    },
+    /* Real checkboxes are data validation plus a FALSE default. The fake
+       records where they were applied and seeds the cells, which is
+       exactly what the Done column test needs to see. */
+    insertCheckboxes() {
+      sheet.checkboxes.push({ row, col, numRows, numCols });
+      for (let r = 0; r < numRows; r++) {
+        for (let c = 0; c < numCols; c++) {
+          const rr = row - 1 + r, cc = col - 1 + c;
+          if (cell(rr, cc)[cc] === '') cell(rr, cc)[cc] = false;
+        }
+      }
+      return this;
+    },
+    setWrapStrategy() { return this; },
+    setValue(v) { cell(row - 1, col - 1)[col - 1] = v; return this; },
+    getValue() { return cell(row - 1, col - 1)[col - 1]; }
   });
 
   const sheet = {
     name,
     notes: {},
     validation: [],
+    checkboxes: [],
+    formatRules: [],
     frozen: 0,
     widths: {},
     appendRow(values) {
@@ -81,6 +99,15 @@ function makeSheet(name) {
     },
     setFrozenRows(n) { sheet.frozen = n; return sheet; },
     setColumnWidth(c, w) { sheet.widths[c] = w; return sheet; },
+    getLastColumn() { return grid.reduce((m, r) => Math.max(m, r.length), 0); },
+    /* Shifts every row one to the right, which is the whole point: the
+       Contact tab already has data in it when the Done column arrives. */
+    insertColumnBefore(c) {
+      grid.forEach((r) => r.splice(c - 1, 0, ''));
+      return sheet;
+    },
+    getConditionalFormatRules() { return sheet.formatRules.slice(); },
+    setConditionalFormatRules(rules) { sheet.formatRules = rules.slice(); return sheet; },
     /* test-only view */
     rows: () => grid.map(r => r.slice())
   };
@@ -112,6 +139,17 @@ function makeWorld() {
           requireValueInList(list) { rule.list = list; return builder; },
           setAllowInvalid(v) { rule.allowInvalid = v; return builder; },
           setHelpText(t) { rule.help = t; return builder; },
+          build: () => rule
+        };
+        return builder;
+      },
+      WrapStrategy: { CLIP: 'CLIP', WRAP: 'WRAP' },
+      newConditionalFormatRule: () => {
+        const rule = { getBooleanCondition: () => null };
+        const builder = {
+          whenFormulaSatisfied(f) { rule.formula = f; return builder; },
+          setFontColor(c) { rule.fontColor = c; return builder; },
+          setRanges(r) { rule.ranges = r; return builder; },
           build: () => rule
         };
         return builder;
@@ -283,6 +321,125 @@ console.log('\n--- who is allowed to ask ---');
     { ok: false, message: 'No catalog sent' });
 }
 
+/* ---- Orders -------------------------------------------------------------
+
+   Rows here are money already taken, so the two things that matter are
+   that a repeat of the same Square event does not cook the order twice,
+   and that the tick box is there to tick. */
+
+console.log('\n--- a paid order lands on the Orders tab ---');
+{
+  const w = makeWorld();
+  const order = {
+    payment_id: 'pay_ABC123',
+    pickup: 'Wednesday, January 13, 2027',
+    customer: 'Dana Fields', phone: '317-555-0188', email: 'dana@example.com',
+    items: 'Rib Tips Plate (ʼ$20.00ʼ) | 2× 6 Wings'.replace(/ʼ/g, ''),
+    total: '$57.25'
+  };
+  const res = w.post({ secret: 'TEST_SECRET', action: 'order', order });
+
+  check('it is recorded', res, { ok: true, message: 'Recorded' });
+  check('the tab exists', !!w.tab('Orders'), true);
+  check('with a header and one order', w.tab('Orders').rows().length, 2);
+  check('Done is the first column',
+    w.tab('Orders').rows()[0],
+    ['Done', 'Received', 'Pickup', 'Customer', 'Phone', 'Email',
+     'Items', 'Total', 'Square payment']);
+  check('a fresh order is unticked', w.tab('Orders').rows()[1][0], false);
+  check('the pickup date came through',
+    w.tab('Orders').rows()[1][2], 'Wednesday, January 13, 2027');
+  check('the food is listed',
+    w.tab('Orders').rows()[1][6], 'Rib Tips Plate ($20.00) | 2× 6 Wings');
+  check('the total is there', w.tab('Orders').rows()[1][7], '$57.25');
+  check('and the payment id, which is what dedupes it',
+    w.tab('Orders').rows()[1][8], 'pay_ABC123');
+  check('the column carries tick boxes',
+    w.tab('Orders').checkboxes.some(c => c.col === 1), true);
+  check('Shon gets an email about it', w.outbox.length, 1);
+  check('the subject says what and when', w.outbox[0].subject,
+    'Order paid — $57.25 — Wednesday, January 13, 2027');
+  check('the body lists the food', /Rib Tips Plate/.test(w.outbox[0].body), true);
+  check('reply goes to the customer', w.outbox[0].opts.replyTo, 'dana@example.com');
+
+  /* Square retries anything it thinks failed, and can send the same
+     event more than once by design. */
+  const again = w.post({ secret: 'TEST_SECRET', action: 'order', order });
+  check('the same payment a second time is ignored',
+    again, { ok: true, message: 'Already recorded' });
+  check('no second row', w.tab('Orders').rows().length, 2);
+  check('and no second email', w.outbox.length, 1);
+
+  const other = w.post({ secret: 'TEST_SECRET', action: 'order',
+    order: Object.assign({}, order, { payment_id: 'pay_XYZ789' }) });
+  check('a different payment does get its own row',
+    other, { ok: true, message: 'Recorded' });
+  check('now two orders', w.tab('Orders').rows().length, 3);
+}
+
+console.log('\n--- what the Orders tab refuses ---');
+{
+  const w = makeWorld();
+  check('an order with no payment id is refused',
+    w.post({ secret: 'TEST_SECRET', action: 'order', order: { total: '$20' } }),
+    { ok: false, message: 'Order missing payment id' });
+  check('and no tab was created', !!w.tab('Orders'), false);
+
+  check('the wrong secret is refused',
+    w.post({ secret: 'nope', action: 'order', order: { payment_id: 'p1' } }),
+    { ok: false, message: 'Not authorised' });
+  check('still no tab', !!w.tab('Orders'), false);
+}
+
+console.log('\n--- the Done box on a tab that already has rows in it ---');
+{
+  /* Shon's Contact tab was created before any of this existed. The
+     column has to be inserted into live data without scrambling it, so
+     this builds a tab in the old shape and then runs the inserter. */
+  const w = makeWorld();
+  const legacy = w.book.insertSheet('Contact');
+  legacy.appendRow(['Received', 'Name', 'Phone', 'Email', 'About', 'Message']);
+  legacy.appendRow(['2026-12-01', 'Early Bird', '317-555-0100',
+                    'early@example.com', 'Catering', 'First one.']);
+  legacy.appendRow(['2026-12-02', 'Second Caller', '317-555-0101',
+                    'second@example.com', 'Markets', 'Second one.']);
+
+  check('it starts with no Done column', legacy.rows()[0][0], 'Received');
+
+  w.sandbox.addDoneBoxesEverywhere();
+
+  check('Done is inserted at the front',
+    legacy.rows()[0],
+    ['Done', 'Received', 'Name', 'Phone', 'Email', 'About', 'Message']);
+  check('the old rows shifted whole, nothing scrambled',
+    legacy.rows()[1].slice(1),
+    ['2026-12-01', 'Early Bird', '317-555-0100', 'early@example.com',
+     'Catering', 'First one.']);
+  check('every existing row got a box, unticked',
+    [legacy.rows()[1][0], legacy.rows()[2][0]], [false, false]);
+  check('the boxes went in column one',
+    legacy.checkboxes.some(c => c.col === 1), true);
+
+  /* Lauren will click the menu item more than once. It must be dull. */
+  const header = legacy.rows()[0].slice();
+  const first = legacy.rows()[1].slice();
+  w.sandbox.addDoneBoxesEverywhere();
+  w.sandbox.addDoneBoxesEverywhere();
+  check('running it again changes the header not at all', legacy.rows()[0], header);
+  check('and does not shift the data again', legacy.rows()[1], first);
+  check('no second Done column',
+    legacy.rows()[0].filter(h => h === 'Done').length, 1);
+
+  /* A tick survives the next submission arriving. */
+  legacy.getRange(2, 1, 1, 1).setValues([[true]]);
+  w.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Third Caller', email: 'third@example.com', message: 'Third one.' } });
+  check('the ticked row is still ticked', legacy.rows()[1][0], true);
+  check('the new row landed below it, unticked', legacy.rows()[3][0], false);
+  check('and in the right columns',
+    legacy.rows()[3][2], 'Third Caller');
+}
+
 /* ---- the forms, still working ------------------------------------------ */
 
 console.log('\n--- the forms the tab was added alongside ---');
@@ -296,8 +453,12 @@ console.log('\n--- the forms the tab was added alongside ---');
   check('a quote is still received', res, { ok: true, message: 'Received' });
   check('it lands in its own tab', !!w.tab('Catering Quotes'), true);
   check('one header row and one lead', w.tab('Catering Quotes').rows().length, 2);
-  check('the lead is in the row', w.tab('Catering Quotes').rows()[1].slice(1, 4),
+  check('the lead is in the row', w.tab('Catering Quotes').rows()[1].slice(2, 5),
     ['Maria Tran', '317-555-0142', 'maria@example.com']);
+  check('a new tab leads with Done, then Received',
+    w.tab('Catering Quotes').rows()[0].slice(0, 2), ['Done', 'Received']);
+  check('and the lead arrives unticked',
+    w.tab('Catering Quotes').rows()[1][0], false);
 
   check('one email went out', w.outbox.length, 1);
   check('the subject triages from a phone', w.outbox[0].subject,

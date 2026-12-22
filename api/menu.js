@@ -7,6 +7,7 @@
 
 const { SIDES, MEATS, ITEMS, MAX_QTY } = require('./_catalog');
 const { offThisWeek, itemUnavailable } = require('./_availability');
+const { orderingWindow } = require('./_markets');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -28,9 +29,16 @@ module.exports = async function handler(req, res) {
      a week-old "closed" in a CDN would be its own outage. This is also
      what decides how fast a change in the Sheet shows up — a minute here
      on top of the minute _availability.js holds its answer. */
+  /* Which market this food is for, and when buying for it stops. The
+     page needs to say both: "pick it up at the tent" means nothing
+     without a date on it. */
+  const window = orderingWindow(Date.now());
+
   res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
   return res.status(200).json({
     ordering,
+    market: window.open ? window.market : null,
+    marketClosed: !window.open,
     sides: SIDES.map(mark('side')),
     meats: MEATS.map(mark('meat')),
     items: ITEMS.map(item => Object.assign({}, item, {

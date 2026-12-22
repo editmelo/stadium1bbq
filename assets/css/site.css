@@ -864,6 +864,30 @@ input[type="range"]::-moz-range-thumb {
 .order-card.is-soldout .order-card__price { text-decoration: line-through; }
 .order-card.is-soldout .order-card__blurb { margin-bottom: 0; }
 
+/* Which market, and when buying for it stops. Sits above the sold-out
+   note because the date governs the whole order, not one item. */
+.order-cutoff {
+  margin: 0 0 1rem; padding: 0.7rem 0.9rem;
+  border: 1px solid rgba(247,239,226,.14);
+  border-radius: var(--r-sm);
+  background: rgba(247,239,226,.03);
+  font-size: 0.86rem; line-height: 1.55; color: var(--smoke);
+}
+.order-cutoff strong { color: var(--cream); font-weight: 600; }
+
+/* Inside a day and a half, it stops being background information. */
+.order-cutoff.is-soon {
+  border-color: rgba(255,192,46,.45);
+  background: rgba(255,192,46,.08);
+}
+.order-cutoff.is-soon strong { color: var(--gold); }
+
+.order-cutoff.is-closed {
+  border-color: rgba(255,138,31,.45);
+  background: rgba(255,138,31,.08);
+}
+.order-cutoff.is-closed strong { color: var(--flame); }
+
 .order-soldout {
   margin: 0 0 1rem;
   padding: 0.65rem 0.85rem;
