@@ -248,9 +248,16 @@ needs doing.
 
 Only paid orders appear. There is no "pending" to chase.
 
-The same tick box is on the **Contact** and **Catering Quotes** tabs. If it
-isn't there yet, run **Stadium 1 BBQ → Add the Done boxes to every tab**
-once from the Sheet's menu bar. It's safe to run more than once.
+The same tick box is on the **Contact** and **Catering Quotes** tabs.
+
+If the Orders tab or the tick boxes aren't there yet, run **Stadium 1 BBQ →
+Set up the Orders tab and Done boxes** once from the Sheet's menu bar. Safe
+to run more than once.
+
+> The Orders tab is created by that menu item or by the first paid order,
+> whichever happens first. A Google Sheet tab only exists once something
+> makes it, so before either of those there is nothing to see — that is not
+> a sign the setup failed.
 
 ---
 

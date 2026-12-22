@@ -202,7 +202,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Stadium 1 BBQ')
     .addItem('Put everything back on the menu', 'allBackOn')
-    .addItem('Add the Done boxes to every tab', 'addDoneBoxesEverywhere')
+    .addItem('Set up the Orders tab and Done boxes', 'setUpTabs')
     .addToUi();
 }
 
@@ -310,13 +310,18 @@ function ensureDoneColumn(sheet) {
   sheet.setFrozenRows(1);
 }
 
-/* Run from the Sheet's own menu. Safe to run as often as you like. */
-function addDoneBoxesEverywhere() {
+/* Run from the Sheet's own menu. Safe to run as often as you like.
+
+   This also creates the Orders tab if it is not there yet. Tabs are
+   otherwise made by the first thing that writes to them, which for
+   Orders means the first paid order — so without this the tab is
+   invisible until money moves, and it looks like nothing worked. */
+function setUpTabs() {
   var book = SpreadsheetApp.getActiveSpreadsheet();
   Object.keys(FORMS).forEach(function (key) {
     ensureDoneColumn(book.getSheetByName(FORMS[key].tab));
   });
-  ensureDoneColumn(book.getSheetByName(ORDERS_TAB));
+  ordersSheet();
 }
 
 /* ---- Sheet ------------------------------------------------------------ */

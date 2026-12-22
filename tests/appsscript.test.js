@@ -406,7 +406,7 @@ console.log('\n--- the Done box on a tab that already has rows in it ---');
 
   check('it starts with no Done column', legacy.rows()[0][0], 'Received');
 
-  w.sandbox.addDoneBoxesEverywhere();
+  w.sandbox.setUpTabs();
 
   check('Done is inserted at the front',
     legacy.rows()[0],
@@ -420,11 +420,21 @@ console.log('\n--- the Done box on a tab that already has rows in it ---');
   check('the boxes went in column one',
     legacy.checkboxes.some(c => c.col === 1), true);
 
+  /* The Orders tab is otherwise made by the first paid order, so until
+     one arrives it looks like the setup silently failed. */
+  check('it also creates the Orders tab, before any order exists',
+    !!w.tab('Orders'), true);
+  check('with its headers and nothing else',
+    w.tab('Orders').rows(), [['Done', 'Received', 'Pickup', 'Customer',
+      'Phone', 'Email', 'Items', 'Total', 'Square payment']]);
+  check('and no stray checkbox row under them',
+    w.tab('Orders').rows().length, 1);
+
   /* Lauren will click the menu item more than once. It must be dull. */
   const header = legacy.rows()[0].slice();
   const first = legacy.rows()[1].slice();
-  w.sandbox.addDoneBoxesEverywhere();
-  w.sandbox.addDoneBoxesEverywhere();
+  w.sandbox.setUpTabs();
+  w.sandbox.setUpTabs();
   check('running it again changes the header not at all', legacy.rows()[0], header);
   check('and does not shift the data again', legacy.rows()[1], first);
   check('no second Done column',
