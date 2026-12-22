@@ -21,6 +21,23 @@
 /* Where the lead emails go. */
 var NOTIFY = 'stadium1bbq@stadium1bbq.com';
 
+/* Who they appear to come FROM.
+
+   Apps Script sends as whichever Google account runs the script, so
+   while this lives in an Edit Me Lo account every notification Shon
+   gets reads "from lauren@editmelo.com". That is wrong on the face of
+   it and it means the mail stops the day that account goes away.
+
+   The real fix is to own this Sheet from Shon's Google account. Short
+   of that, set this to an address the running account can "send mail
+   as" — Gmail → Settings → Accounts → Send mail as, verified there —
+   and it goes out under that name instead.
+
+   Left blank, or set to something that is not a verified alias, mail
+   still goes out from the account's own address. Nothing breaks; it
+   just is not disguised. */
+var SEND_AS = 'stadium1bbq@stadium1bbq.com';
+
 /* Must match FORMS_SECRET in Vercel. Anyone who learns this web app's URL
    could otherwise write rows into the Sheet and send mail on this account's
    quota. Generate a long random string; never reuse a password. */
@@ -394,6 +411,58 @@ function writeRow(spec, fields) {
 
 /* ---- Email ------------------------------------------------------------ */
 
+var EMAIL_RE = /^[^@\s]+@[^@\s.]+\.[^@\s]+$/;
+var aliasCache = null;
+
+/* The verified alias matching SEND_AS, or '' if there is not one. Read
+   once per run: it is a quota call and it cannot change mid-execution. */
+function sendingAlias() {
+  if (aliasCache !== null) return aliasCache;
+  aliasCache = '';
+  if (!SEND_AS) return aliasCache;
+  try {
+    var aliases = GmailApp.getAliases();
+    for (var i = 0; i < aliases.length; i++) {
+      if (String(aliases[i]).toLowerCase() === String(SEND_AS).toLowerCase()) {
+        aliasCache = aliases[i];
+        break;
+      }
+    }
+    if (!aliasCache) {
+      console.error('SEND_AS is not a verified alias on this account: ' + SEND_AS +
+                    '. Sending from the account address instead.');
+    }
+  } catch (err) {
+    /* GmailApp needs a broader authorisation than MailApp. If it has
+       not been granted, fall back rather than lose the notification —
+       a lead that never arrives is worse than one from the wrong
+       address. */
+    console.error('could not read Gmail aliases: ' + err);
+  }
+  return aliasCache;
+}
+
+/* Every notification goes through here, so the from address and the
+   reply address are decided in one place rather than per message. */
+function sendNotification(subject, body, replyTo) {
+  var options = { name: 'Stadium 1 BBQ website' };
+
+  /* So Shon can just hit reply and reach the customer. Only set when
+     it looks like an address, because a malformed Reply-To makes Gmail
+     reject the whole send. */
+  if (EMAIL_RE.test(String(replyTo || '').trim())) {
+    options.replyTo = String(replyTo).trim();
+  }
+
+  var from = sendingAlias();
+  if (from) {
+    options.from = from;
+    GmailApp.sendEmail(NOTIFY, subject, body, options);
+  } else {
+    MailApp.sendEmail(NOTIFY, subject, body, options);
+  }
+}
+
 function notify(formKey, spec, fields) {
   var subject = formKey === 'quote'
     ? subjectForQuote(fields)
@@ -411,14 +480,7 @@ function notify(formKey, spec, fields) {
     '\n\n' + lines.join('\n') +
     '\n\nReply to this email and it goes straight to ' + clean(fields.name) + '.\n';
 
-  var options = { name: 'Stadium 1 BBQ website' };
-  /* So Shon can just hit reply. Only set when it looks like an address,
-     because a malformed Reply-To makes Gmail reject the whole send. */
-  if (/^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(String(fields.email || '').trim())) {
-    options.replyTo = String(fields.email).trim();
-  }
-
-  MailApp.sendEmail(NOTIFY, subject, body, options);
+  sendNotification(subject, body, fields.email);
 }
 
 /* Square's own "payment received" email cannot be pointed at an address
@@ -443,12 +505,7 @@ function notifyOrder(order) {
     'Food\n' + String(order.items || '').split(' | ').join('\n') + '\n\n' +
     'It is on the Orders tab of the Sheet. Tick Done once it is handed over.\n';
 
-  var options = { name: 'Stadium 1 BBQ website' };
-  if (/^[^@\s]+@[^@\s.]+\.[^@\s]+$/.test(String(order.email || '').trim())) {
-    options.replyTo = String(order.email).trim();
-  }
-
-  MailApp.sendEmail(NOTIFY, subject, body, options);
+  sendNotification(subject, body, order.email);
 }
 
 /* Shon reads these on her phone between jobs, so the subject carries the

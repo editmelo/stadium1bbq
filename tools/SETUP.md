@@ -20,6 +20,38 @@ and the pop-up menu shows everything — exactly as it does today.
 
 ---
 
+## Who the email comes from
+
+Apps Script sends as whichever Google account runs the script. While this
+Sheet lives in an Edit Me Lo account, every notification Shon gets reads
+**from lauren@editmelo.com**, and `mailed-by: editmelo.com`.
+
+Three ways out, best first:
+
+1. **Own the Sheet from Shon's Google account.** Then it is simply her
+   address, with nothing to configure and nothing that breaks if Edit Me Lo
+   stops being involved. This is the right answer and the only one that
+   survives a handover.
+2. **Verify the business address as an alias** on whichever account runs
+   the script: Gmail → Settings → Accounts and Import → **Send mail as** →
+   add `stadium1bbq@stadium1bbq.com` → confirm from the mail Google sends
+   to that address. The script finds the alias on its own and sends under
+   it. Note Shon has to be able to receive that confirmation mail.
+3. **Leave it.** Mail still arrives; it just looks like it came from the
+   agency.
+
+`SEND_AS` at the top of the script decides which address is attempted.
+If it is blank, or is not a verified alias on that account, mail goes out
+from the account's own address and a line explaining why is written to the
+execution log. Nothing silently fails.
+
+> **Reply-To is a different thing and is already correct.** It is set to
+> the *customer's* address so Shon can hit reply and reach the person who
+> wrote in. If you test the form with your own email, the reply-to is your
+> own email — that is the feature working, not a bug.
+
+---
+
 ## Decide this first
 
 **Whose Google account owns the Sheet?**

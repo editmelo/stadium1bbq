@@ -116,9 +116,11 @@ function makeSheet(name) {
   return sheet;
 }
 
-function makeWorld() {
+function makeWorld(options) {
   const sheets = [];
   const outbox = [];
+  /* What Gmail reports this account may "send mail as". */
+  const aliases = (options && options.aliases) || [];
 
   const book = {
     getSheetByName: (n) => sheets.filter(s => s.name === n)[0] || null,
@@ -169,7 +171,14 @@ function makeWorld() {
       MimeType: { JSON: 'application/json' },
       createTextOutput: (text) => ({ text, setMimeType() { return this; } })
     },
-    MailApp: { sendEmail: (to, subject, body, opts) => outbox.push({ to, subject, body, opts }) }
+    MailApp: { sendEmail: (to, subject, body, opts) =>
+      outbox.push({ via: 'MailApp', to, subject, body, opts }) },
+    GmailApp: {
+      /* Overridden per-world below; empty means no verified alias. */
+      getAliases: () => aliases,
+      sendEmail: (to, subject, body, opts) =>
+        outbox.push({ via: 'GmailApp', to, subject, body, opts })
+    }
   };
 
   vm.createContext(sandbox);
@@ -182,7 +191,9 @@ function makeWorld() {
   const post = (body) => JSON.parse(
     sandbox.doPost({ postData: { contents: JSON.stringify(body) } }).text);
 
-  return { sandbox, book, sheets, outbox, post, shippedSecret,
+  if (options && options.sendAs !== undefined) sandbox.SEND_AS = options.sendAs;
+
+  return { sandbox, book, sheets, outbox, post, shippedSecret, aliases,
            tab: (n) => book.getSheetByName(n) };
 }
 
@@ -532,6 +543,70 @@ console.log('\n--- a tab that already had a tick box but no greying ---');
   check('the already-ticked row keeps its tick', tab.rows()[1][0], true);
   check('and no column was inserted on top of the existing one',
     tab.rows()[0].filter(h => h === 'Done').length, 1);
+}
+
+console.log('\n--- who the notification comes from ---');
+{
+  /* Apps Script sends as whichever account runs it, so while this Sheet
+     lives in an Edit Me Lo account every enquiry Shon gets reads "from
+     lauren@editmelo.com". A verified alias is the way round it. */
+  const bare = makeWorld({ aliases: [] });
+  bare.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('with no verified alias it still sends', bare.outbox.length, 1);
+  check('falling back to MailApp', bare.outbox[0].via, 'MailApp');
+  check('and claims no from address it cannot back up',
+    bare.outbox[0].opts.from, undefined);
+
+  const aliased = makeWorld({ aliases: ['stadium1bbq@stadium1bbq.com'] });
+  aliased.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('with the alias verified it goes out through Gmail',
+    aliased.outbox[0].via, 'GmailApp');
+  check('from the business address, not the agency',
+    aliased.outbox[0].opts.from, 'stadium1bbq@stadium1bbq.com');
+
+  /* Reply-To is the CUSTOMER, always — that is the point of it, so
+     Shon can hit reply and reach the person who wrote in. */
+  check('reply still goes to the customer, not to either of those',
+    aliased.outbox[0].opts.replyTo, 'ada@example.com');
+
+  const wrong = makeWorld({ aliases: ['someone.else@example.com'] });
+  wrong.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('an alias that does not match SEND_AS is not used',
+    [wrong.outbox[0].via, wrong.outbox[0].opts.from], ['MailApp', undefined]);
+
+  const cased = makeWorld({ aliases: ['Stadium1BBQ@Stadium1BBQ.com'] });
+  cased.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('matching the alias ignores capitals',
+    cased.outbox[0].via, 'GmailApp');
+
+  /* GmailApp needs a broader authorisation than MailApp. If it has not
+     been granted, a lead that never arrives is worse than one from the
+     wrong address. */
+  const refused = makeWorld({ aliases: [] });
+  refused.sandbox.GmailApp.getAliases = () => { throw new Error('not authorised'); };
+  refused.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('if Gmail refuses, the lead still gets through',
+    [refused.outbox.length, refused.outbox[0].via], [1, 'MailApp']);
+
+  const off = makeWorld({ aliases: ['stadium1bbq@stadium1bbq.com'], sendAs: '' });
+  off.post({ secret: 'TEST_SECRET', form: 'contact', fields: {
+    name: 'Ada', email: 'ada@example.com', message: 'Hello.' } });
+  check('SEND_AS blank means send as the account, alias or not',
+    off.outbox[0].via, 'MailApp');
+
+  /* Paid orders go out the same way; it is one send path, not two. */
+  const orders = makeWorld({ aliases: ['stadium1bbq@stadium1bbq.com'] });
+  orders.post({ secret: 'TEST_SECRET', action: 'order', order: {
+    payment_id: 'p1', total: '$20.00', email: 'dana@example.com',
+    items: '6 Wings', pickup: 'Wednesday' } });
+  check('an order email uses the same alias',
+    [orders.outbox[0].via, orders.outbox[0].opts.from],
+    ['GmailApp', 'stadium1bbq@stadium1bbq.com']);
 }
 
 /* ---- the forms, still working ------------------------------------------ */
