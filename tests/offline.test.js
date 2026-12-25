@@ -28,7 +28,7 @@ const BASE = 'http://127.0.0.1:9222';
     await ev(`return !!document.querySelector('[data-order] a[href*="cash.app"]')`), true);
   check('notice keeps the phone number',
     await ev(`return !!document.querySelector('[data-order] a[href^="tel:"]')`), true);
-  /* The second .menu-table is "Everything at the tent"; the first holds the
+  /* The second .menu-table is "Everything at the market"; the first holds the
      winter market dates. The price list has to survive the fallback. */
   check('printed price table is still on the page',
     await ev('return document.querySelectorAll(".menu-table")[1].querySelectorAll("tbody tr").length'), 6);

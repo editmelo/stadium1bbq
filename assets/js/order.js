@@ -124,7 +124,7 @@
       });
   }
 
-  /* "Pick it up at the tent" means nothing without a date on it, and the
+  /* "Pick it up at the market" means nothing without a date on it, and the
      cut-off is the thing most likely to catch somebody out, so both are
      said above the menu rather than buried in the small print. */
   /* Only drawn when delivery is actually bookable. One service with no
@@ -173,7 +173,7 @@
     var soon = isFinite(left) && left > 0 && left <= 36 * 3600 * 1000;
     return '<p class="order-cutoff' + (soon ? ' is-soon' : '') + '">' +
       'You are ordering for <strong>' + esc(m.label) + '</strong>' +
-      (m.note ? ' (' + esc(m.note) + ')' : '') + ', pickup at the tent. ' +
+      (m.note ? ' (' + esc(m.note) + ')' : '') + ', pickup at the market. ' +
       'Ordering for it closes <strong>' + esc(m.cutoffLabel) + '</strong>.</p>';
   }
 

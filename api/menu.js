@@ -31,7 +31,7 @@ module.exports = async function handler(req, res) {
      what decides how fast a change in the Sheet shows up — a minute here
      on top of the minute _availability.js holds its answer. */
   /* Which market this food is for, and when buying for it stops. The
-     page needs to say both: "pick it up at the tent" means nothing
+     page needs to say both: "pick it up at the market" means nothing
      without a date on it. */
   const window = orderingWindow(Date.now());
 

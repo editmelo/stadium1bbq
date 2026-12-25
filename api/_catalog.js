@@ -51,7 +51,7 @@ const ITEMS = [
               { key: 'sides', kind: 'side', pick: 1 }] },
 
   { id: 'brat',         name: 'Brat or Street Polish',   price: 1500,
-    blurb: 'With one side. Red Hot Polish available — ask at the tent.',
+    blurb: 'With one side. Red Hot Polish available — ask at the market.',
     choices: [{ key: 'sides', kind: 'side', pick: 1 }] },
 
   { id: 'sliders-2-1',  name: '2 Sliders & 1 Side',      price: 1500,
